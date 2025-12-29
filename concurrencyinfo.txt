@@ -1,0 +1,84 @@
+CONCURRENCY AND PARALLELISM IN WAZE PROTOTYPE
+==============================================
+
+1. ROUTING SERVICE CONCURRENCY
+   - ThreadPoolExecutor with 4 workers for parallel route computation
+   - Producer-Consumer pattern with routing request queue
+   - Multiple Dijkstra computations running simultaneously
+
+2. TRAFFIC INGESTION CONCURRENCY
+   - ThreadPoolExecutor with 4 workers for parallel traffic report processing
+   - Producer-Consumer pattern with traffic report queue
+   - Multiple EMA updates happening in parallel
+
+3. FINE-GRAINED LOCKING (Per-Edge)
+   - Each edge has its own threading.Lock
+   - Multiple different edges can be updated simultaneously
+   - Only same-edge updates block each other
+   - Better scalability than global lock
+
+4. GRAPH MANAGER - READER-WRITER ACCESS
+   - Multiple routing threads read graph weights concurrently
+   - threading.RLock for graph structure access
+   - Readers don't block other readers
+
+5. CAR SIMULATION CONCURRENCY
+   - ThreadPoolExecutor with 10 workers for parallel car simulation
+   - Each car moves independently in its own thread
+   - Embarrassingly parallel workload
+   - Cars send traffic reports concurrently
+
+6. REQUEST QUEUES (Producer-Consumer Pattern)
+   - Routing request queue (queue.Queue) - thread-safe
+   - Traffic report queue (queue.Queue) - thread-safe
+   - Decouples producers from consumers
+   - Handles request bursts
+
+7. DATABASE WRITE CONCURRENCY
+   - Background writer thread with write queue
+   - Async database writes don't block main threads
+   - Batch writes for efficiency (insert_many)
+   - Single-consumer pattern
+
+8. ML PREDICTION CONCURRENCY
+   - Parallel prediction for multiple edges
+   - ThreadPoolExecutor for batch predictions
+   - Prediction cache with TTL (thread-safe dict)
+   - Reduces redundant computation
+
+9. FLASK SERVER CONCURRENCY
+   - app.run(threaded=True) for concurrent HTTP handling
+   - Thread-per-request model
+   - Multiple clients served simultaneously
+
+SUMMARY OF CONCURRENT COMPONENTS:
+----------------------------------
+[x] Routing ThreadPoolExecutor (4 workers)
+[x] Traffic ThreadPoolExecutor (4 workers)
+[x] Simulation ThreadPoolExecutor (10 workers)
+[x] Per-edge locks (N locks, one per edge)
+[x] Graph RLock (reader-writer)
+[x] Routing request queue (thread-safe)
+[x] Traffic report queue (thread-safe)
+[x] DB write queue + background thread
+[x] ML prediction ThreadPoolExecutor (4 workers)
+[x] Flask threaded HTTP server
+
+TOTAL PARALLELISM:
+------------------
+- Up to 4 routes computed concurrently
+- Up to 4 traffic reports processed concurrently
+- Up to 10 cars simulated concurrently
+- Up to 4 ML predictions computed concurrently
+- Unlimited HTTP requests handled concurrently (Flask)
+- Multiple edges updated simultaneously (fine-grained locks)
+
+CONCURRENCY PATTERNS USED:
+--------------------------
+1. Producer-Consumer (queues)
+2. Thread Pools (ThreadPoolExecutor)
+3. Fine-grained locking (per-edge)
+4. Reader-Writer locks (RLock)
+5. Async background workers (DB writes)
+6. Future/Promise pattern (executor.submit)
+7. Embarrassingly parallel (car simulation)
