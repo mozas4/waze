@@ -6,6 +6,7 @@ flask-cors>=4.0.0  # CORS support for frontend API calls
 
 # Graph algorithms
 networkx>=3.2
+osmnx>=1.9.0  # For real-world maps from OpenStreetMap
 
 # Database
 pymongo>=4.6.0
