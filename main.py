@@ -24,9 +24,17 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from graph.random_graph import generate_random_graph
-from graph.ramat_gan_graph import load_ramat_gan_graph, get_cache_info, clear_cache
 from graph.graph_manager import GraphManager
+from server.adaptive_dijkstra import AdaptiveDijkstra, demonstrate_adaptive_dijkstra, THRESHOLD, NUM_WORKERS
 from config import NUM_NODES
+
+# Try to import Ramat Gan graph (optional, requires osmnx)
+try:
+    from graph.ramat_gan_graph import load_ramat_gan_graph, get_cache_info, clear_cache
+    RAMAT_GAN_AVAILABLE = True
+except ImportError:
+    RAMAT_GAN_AVAILABLE = False
+
 import threading
 import time
 import random
@@ -64,10 +72,11 @@ def print_menu():
     │  6. update <n1> <n2>   - Update edge travel time            │
     │  7. concurrent <n>     - Run N concurrent operations        │
     │  8. stress <threads>   - Stress test with many threads      │
-    │  9. cache              - Show cache info                    │
-    │  10. clearcache        - Clear cached graph                 │
-    │  11. help              - Show this menu                     │
-    │  12. exit              - Exit the program                   │
+    │  9. dijkstra           - Run Adaptive Concurrent Dijkstra    │
+    │  10. cache             - Show cache info                    │
+    │  11. clearcache        - Clear cached graph                 │
+    │  12. help              - Show this menu                     │
+    │  13. exit              - Exit the program                   │
     └─────────────────────────────────────────────────────────────┘
     """)
 
@@ -93,6 +102,11 @@ def load_real_graph():
     """Load the real Ramat Gan graph from OpenStreetMap."""
     global graph_manager
     
+    if not RAMAT_GAN_AVAILABLE:
+        print(f"\n  ⚠️  Ramat Gan graph not available.")
+        print(f"  Install required modules: pip install osmnx geopandas shapely")
+        return
+    
     print(f"\n  🌍 Loading Ramat Gan road network...")
     try:
         G = load_ramat_gan_graph(use_cache=True)
@@ -111,6 +125,10 @@ def load_real_graph():
 
 def show_cache_info():
     """Show information about the cached graph."""
+    if not RAMAT_GAN_AVAILABLE:
+        print(f"\n  ⚠️  Ramat Gan graph not available (osmnx not installed).")
+        return
+    
     info = get_cache_info()
     print("\n  💾 CACHE INFORMATION:")
     print("  " + "-" * 50)
@@ -127,6 +145,10 @@ def show_cache_info():
 
 def clear_graph_cache():
     """Clear the cached graph."""
+    if not RAMAT_GAN_AVAILABLE:
+        print(f"\n  ⚠️  Ramat Gan graph not available (osmnx not installed).")
+        return
+    
     print("\n  🗑️  Clearing cache...")
     clear_cache()
     print("  ✓ Cache cleared. Next 'load' will download fresh data.")
@@ -501,6 +523,12 @@ def interactive_cli():
                 
                 num_threads = max(2, min(num_threads, 100))  # Limit between 2-100
                 stress_test(num_threads)
+            
+            elif command == "dijkstra" or command == "route":
+                if graph_manager is None:
+                    print("\n  ⚠️  No graph created yet. Use 'load' or 'create <nodes>' first.")
+                else:
+                    demonstrate_adaptive_dijkstra(graph_manager)
             
             else:
                 print(f"  ⚠️  Unknown command: '{command}'")
