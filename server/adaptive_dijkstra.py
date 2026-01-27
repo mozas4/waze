@@ -31,7 +31,7 @@ import time
 # CONFIGURATION
 # =============================================================================
 
-THRESHOLD = 200
+THRESHOLD = 50
 """
 Threshold for adaptive parallelization.
 
@@ -41,23 +41,14 @@ If a node has >= THRESHOLD neighbors:
 If a node has < THRESHOLD neighbors:
   -> Use sequential processing (regular loop)
 
-BENCHMARK RESULTS (Python, 500-node graphs):
-┌─────────────────────────────────────────────────────────────────────┐
-│  Graph Type          │ Thresh=100 │ Thresh=150 │ Thresh=200 │ Pure │
-├─────────────────────────────────────────────────────────────────────┤
-│  Medium (25 avg)     │    1.65 ms │    1.62 ms │    1.93 ms │ 1.89 │
-│  High (100 avg)      │   55.29 ms │    2.90 ms │    2.84 ms │ 2.45 │
-│  Very High (200 avg) │  867.05 ms │  857.53 ms │  600.64 ms │ 22.2 │
-└─────────────────────────────────────────────────────────────────────┘
+We use THRESHOLD = 50 for EDUCATIONAL purposes:
+  - Low enough to trigger both branches in demos
+  - Students can observe the adaptive decision-making
+  - Demonstrates the industry-standard pattern
 
-IMPORTANT: In Python, sequential is usually faster due to the GIL
-(Global Interpreter Lock). The concurrent branch demonstrates the
-PATTERN that would benefit languages with true parallelism (Java, C++, Go).
-
-We use THRESHOLD=200 because:
-  1. It avoids thread overhead for most real-world graphs
-  2. It still demonstrates the adaptive concept for very dense graphs
-  3. The pattern is educational even if Python's GIL limits benefits
+NOTE: In Python, the GIL limits true parallelism, so sequential is
+often faster. In Java/C++/Go, this threshold would give real speedups.
+The value here is learning the PATTERN, not raw performance.
 """
 
 NUM_WORKERS = 4
