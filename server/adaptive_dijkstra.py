@@ -31,7 +31,7 @@ import time
 # CONFIGURATION
 # =============================================================================
 
-THRESHOLD = 100
+THRESHOLD = 200
 """
 Threshold for adaptive parallelization.
 
@@ -40,16 +40,24 @@ If a node has >= THRESHOLD neighbors:
   
 If a node has < THRESHOLD neighbors:
   -> Use sequential processing (regular loop)
-  
-BENCHMARK RESULTS (500-node graphs):
-  Threshold  30: 83.39 ms (too much thread overhead)
-  Threshold  50: 88.09 ms
-  Threshold  80: 78.42 ms
-  Threshold 100: 55.11 ms  <-- Sweet spot
-  Threshold 150:  2.92 ms (mostly sequential)
-  
-We use 100 as a conservative threshold that avoids thread overhead
-for typical graphs while still enabling parallelism for hub nodes.
+
+BENCHMARK RESULTS (Python, 500-node graphs):
+┌─────────────────────────────────────────────────────────────────────┐
+│  Graph Type          │ Thresh=100 │ Thresh=150 │ Thresh=200 │ Pure │
+├─────────────────────────────────────────────────────────────────────┤
+│  Medium (25 avg)     │    1.65 ms │    1.62 ms │    1.93 ms │ 1.89 │
+│  High (100 avg)      │   55.29 ms │    2.90 ms │    2.84 ms │ 2.45 │
+│  Very High (200 avg) │  867.05 ms │  857.53 ms │  600.64 ms │ 22.2 │
+└─────────────────────────────────────────────────────────────────────┘
+
+IMPORTANT: In Python, sequential is usually faster due to the GIL
+(Global Interpreter Lock). The concurrent branch demonstrates the
+PATTERN that would benefit languages with true parallelism (Java, C++, Go).
+
+We use THRESHOLD=200 because:
+  1. It avoids thread overhead for most real-world graphs
+  2. It still demonstrates the adaptive concept for very dense graphs
+  3. The pattern is educational even if Python's GIL limits benefits
 """
 
 NUM_WORKERS = 4

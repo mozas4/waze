@@ -24,7 +24,7 @@ console = Console()
 # CONFIGURATION
 # ============================================================================
 
-THRESHOLD = 100  # Tuned via benchmark
+THRESHOLD = 200  # Tuned via benchmark - high to avoid Python GIL overhead
 
 # ============================================================================
 # GRAPH DEFINITION
@@ -474,14 +474,17 @@ def main_menu():
    [cyan]• Many neighbors (≥ 100):[/]
      Use ThreadPoolExecutor. Parallelism pays off.
 
-[bold yellow]3. Why threshold = 100?[/]
-   Benchmark results on 500-node graphs:
+[bold yellow]3. Why threshold = 200?[/]
+   In Python, the GIL limits true parallelism. Benchmarks show:
    
-   Threshold  30:  83.39 ms  (too much thread overhead)
-   Threshold  50:  88.09 ms
-   Threshold  80:  78.42 ms
-   Threshold 100:  55.11 ms  ← Sweet spot
-   Threshold 150:   2.92 ms  (mostly sequential)
+   [dim]Graph (avg 100 neighbors):[/]
+   Threshold 100:  55.29 ms  (thread overhead hurts!)
+   Threshold 150:   2.90 ms
+   Threshold 200:   2.84 ms  ← Best balance
+   Pure sequential: 2.45 ms
+   
+   [yellow]Note:[/] In Java/C++/Go, lower thresholds help.
+   Python's GIL makes threading costly for CPU-bound tasks.
 
 [bold yellow]4. Thread Safety (CAS Pattern)[/]
    Multiple threads might update the same node simultaneously.
