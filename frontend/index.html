@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Waze רמת גן - מערכת ניווט</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        /* Header */
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+        
+        .header h1 {
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .header .status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+        }
+        
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #4ade80;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        /* Car marker animations */
+        @keyframes pulse-glow {
+            0%, 100% { 
+                filter: drop-shadow(2px 2px 3px rgba(0,0,0,0.5)) drop-shadow(0 0 8px #ffd700);
+                transform: rotate(-45deg) scale(1);
+            }
+            50% { 
+                filter: drop-shadow(2px 2px 3px rgba(0,0,0,0.5)) drop-shadow(0 0 15px #ffd700);
+                transform: rotate(-45deg) scale(1.1);
+            }
+        }
+        
+        .user-car-marker {
+            z-index: 1000 !important;
+        }
+        
+        .car-marker {
+            z-index: 500;
+        }
+        
+        /* Main Content */
+        .main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        /* Sidebar */
+        .sidebar {
+            width: 350px;
+            background: #16213e;
+            padding: 20px;
+            overflow-y: auto;
+            border-left: 1px solid #333;
+        }
+        
+        .sidebar h3 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 18px;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 8px;
+        }
+        
+        /* Form elements */
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #ccc;
+        }
+        
+        .form-group select,
+        .form-group input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #333;
+            border-radius: 8px;
+            background: #1a1a2e;
+            color: #fff;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+        
+        .form-group select:focus,
+        .form-group input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-secondary {
+            background: #333;
+            color: #ccc;
+            margin-top: 10px;
+        }
+        
+        .btn-secondary:hover {
+            background: #444;
+        }
+        
+        .btn-success {
+            background: linear-gradient(135deg, #4ade80 0%, #22c55e 100%);
+            color: white;
+            margin-top: 10px;
+        }
+        
+        .btn-danger {
+            background: linear-gradient(135deg, #f87171 0%, #ef4444 100%);
+            color: white;
+            margin-top: 10px;
+        }
+        
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        /* Route Result */
+        .route-result {
+            background: #1a1a2e;
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 20px;
+            border: 1px solid #333;
+        }
+        
+        .route-result.success {
+            border-color: #4ade80;
+        }
+        
+        .route-result.error {
+            border-color: #f87171;
+        }
+        
+        .route-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .route-stat {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid #333;
+        }
+        
+        .route-stat:last-child {
+            border-bottom: none;
+        }
+        
+        .route-stat-label {
+            color: #888;
+        }
+        
+        .route-stat-value {
+            color: #4ade80;
+            font-weight: 600;
+        }
+        
+        /* Stats Cards */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-top: 20px;
+        }
+        
+        .stat-card {
+            background: linear-gradient(135deg, #1e3a5f 0%, #16213e 100%);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #667eea;
+        }
+        
+        .stat-label {
+            font-size: 12px;
+            color: #888;
+            margin-top: 5px;
+        }
+        
+        /* Map */
+        #map {
+            flex: 1;
+            background: #1a1a2e;
+        }
+        
+        /* Loading overlay */
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+        
+        .loading-overlay.hidden {
+            display: none;
+        }
+        
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid #333;
+            border-top-color: #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Traffic Legend */
+        .legend {
+            background: #16213e;
+            padding: 10px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 5px 0;
+            font-size: 12px;
+        }
+        
+        .legend-color {
+            width: 30px;
+            height: 4px;
+            border-radius: 2px;
+        }
+        
+        /* Instructions */
+        .instructions {
+            background: rgba(102, 126, 234, 0.1);
+            border: 1px solid #667eea;
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 20px;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+        
+        .instructions strong {
+            color: #667eea;
+        }
+        
+        /* Simulation Panel */
+        .simulation-panel {
+            background: rgba(74, 222, 128, 0.1);
+            border: 1px solid #4ade80;
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 20px;
+        }
+        
+        .simulation-panel h4 {
+            color: #4ade80;
+            margin-bottom: 10px;
+        }
+        
+        .sim-stat {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            margin: 5px 0;
+        }
+        
+        /* Leaflet custom styles */
+        .leaflet-popup-content-wrapper {
+            background: #16213e;
+            color: #fff;
+            border-radius: 8px;
+        }
+        
+        .leaflet-popup-tip {
+            background: #16213e;
+        }
+        
+        .node-popup {
+            text-align: center;
+        }
+        
+        .node-popup h4 {
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+        
+        .hidden {
+            display: none !important;
+        }
+        
+        /* Selection Mode Indicator */
+        .selection-mode {
+            background: #1a1a2e;
+            border: 2px solid #667eea;
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        
+        .selection-mode.source {
+            border-color: #4ade80;
+            color: #4ade80;
+        }
+        
+        .selection-mode.dest {
+            border-color: #f87171;
+            color: #f87171;
+        }
+        
+        .selection-mode.done {
+            border-color: #667eea;
+            color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <!-- Loading Overlay -->
+    <div class="loading-overlay" id="loading">
+        <div class="spinner"></div>
+    </div>
+
+    <!-- Header -->
+    <header class="header">
+        <h1>🚗 Waze רמת גן</h1>
+        <div class="status">
+            <div class="status-dot" id="statusDot"></div>
+            <span id="statusText">מתחבר...</span>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <!-- Map -->
+        <div id="map"></div>
+        
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="instructions">
+                <strong>הוראות שימוש:</strong><br>
+                1. לחץ על נקודה במפה לבחירת מוצא (ירוק)<br>
+                2. לחץ שוב לבחירת יעד (אדום)<br>
+                3. לחץ "מצא מסלול" לחישוב הנתיב
+            </div>
+            
+            <div class="selection-mode source" id="selectionMode">
+                📍 לחץ על המפה לבחירת נקודת מוצא
+            </div>
+            
+            <h3>🗺️ תכנון מסלול</h3>
+            
+            <div class="form-group">
+                <label>📍 נקודת מוצא:</label>
+                <select id="sourceNode">
+                    <option value="">בחר או לחץ על המפה...</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label>🎯 נקודת יעד:</label>
+                <select id="destNode">
+                    <option value="">בחר או לחץ על המפה...</option>
+                </select>
+            </div>
+            
+            <button class="btn btn-primary" id="findRouteBtn" onclick="findRoute()">
+                🔍 מצא מסלול
+            </button>
+            
+            <button class="btn btn-success hidden" id="spawnCarBtn" onclick="spawnCarOnRoute()">
+                🚗 שלח מכונית במסלול
+            </button>
+            
+            <button class="btn btn-secondary" onclick="clearRoute()">
+                🗑️ נקה מסלול
+            </button>
+            
+            <!-- Route Result -->
+            <div class="route-result hidden" id="routeResult">
+                <div class="route-header">
+                    <h4 id="routeTitle">תוצאות</h4>
+                </div>
+                <div id="routeDetails"></div>
+            </div>
+            
+            <!-- Simulation Panel -->
+            <h3 style="margin-top: 30px;">🚙 סימולציית מכוניות</h3>
+            <div class="simulation-panel">
+                <div class="form-group" style="margin-bottom: 10px;">
+                    <label>מספר מכוניות:</label>
+                    <input type="number" id="carCount" value="20" min="1" max="100">
+                </div>
+                <button class="btn btn-success" id="startSimBtn" onclick="startSimulation()">
+                    ▶️ התחל סימולציה
+                </button>
+                <button class="btn btn-danger hidden" id="stopSimBtn" onclick="stopSimulation()">
+                    ⏹️ עצור סימולציה
+                </button>
+                <div id="simStats" class="hidden" style="margin-top: 15px;">
+                    <div class="sim-stat">
+                        <span>מכוניות פעילות:</span>
+                        <span id="activeCars">0</span>
+                    </div>
+                    <div class="sim-stat">
+                        <span>כבישים עמוסים:</span>
+                        <span id="congestedRoads">0</span>
+                    </div>
+                    <div class="sim-stat">
+                        <span>מסלולים מחושבים מחדש:</span>
+                        <span id="reroutedCars">0</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Stats -->
+            <h3 style="margin-top: 30px;">📊 סטטיסטיקות</h3>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value" id="nodeCount">-</div>
+                    <div class="stat-label">צמתים</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="edgeCount">-</div>
+                    <div class="stat-label">כבישים</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="backend">-</div>
+                    <div class="stat-label">מנוע</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="computeTime">-</div>
+                    <div class="stat-label">ms חישוב</div>
+                </div>
+            </div>
+            
+            <!-- Legend -->
+            <div class="legend">
+                <h4 style="margin-bottom: 10px; color: #667eea;">מקרא</h4>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #4ade80;"></div>
+                    <span>תנועה חלקה</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #fbbf24;"></div>
+                    <span>תנועה בינונית</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #f87171;"></div>
+                    <span>פקקים</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #667eea; height: 4px;"></div>
+                    <span>מסלול מחושב</span>
+                </div>
+                <div class="legend-item">
+                    <div style="width: 15px; height: 15px; background: #3498db; border-radius: 50%;"></div>
+                    <span>מכונית בתנועה</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        // Ramat Gan center coordinates
+        const RAMAT_GAN_CENTER = [32.0684, 34.8248];
+        const RAMAT_GAN_ZOOM = 15;
+        
+        // Global variables
+        let map;
+        let nodesLayer;
+        let edgesLayer;
+        let routeLayer;
+        let carsLayer;
+        let nodes = {};
+        let edges = [];
+        let selectedSource = null;
+        let selectedDest = null;
+        let sourceMarker = null;
+        let destMarker = null;
+        let carMarkers = {};
+        let simulationRunning = false;
+        let simulationInterval = null;
+        let trafficData = {};
+        let userCarId = null;  // Track user's special car
+        
+        // Selection mode: 'source', 'dest', or 'done'
+        let selectionMode = 'source';
+        
+        // Initialize the map
+        function initMap() {
+            map = L.map('map', {
+                center: RAMAT_GAN_CENTER,
+                zoom: RAMAT_GAN_ZOOM,
+                zoomControl: true
+            });
+            
+            // Add OpenStreetMap tiles with dark theme
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+                subdomains: 'abcd',
+                maxZoom: 19
+            }).addTo(map);
+            
+            // Create layer groups
+            edgesLayer = L.layerGroup().addTo(map);
+            nodesLayer = L.layerGroup().addTo(map);
+            routeLayer = L.layerGroup().addTo(map);
+            carsLayer = L.layerGroup().addTo(map);
+            
+            // Click handler for selecting nodes
+            map.on('click', onMapClick);
+        }
+        
+        // Update selection mode indicator
+        function updateSelectionMode() {
+            const modeDiv = document.getElementById('selectionMode');
+            if (selectionMode === 'source') {
+                modeDiv.className = 'selection-mode source';
+                modeDiv.innerHTML = '📍 לחץ על המפה לבחירת נקודת מוצא';
+            } else if (selectionMode === 'dest') {
+                modeDiv.className = 'selection-mode dest';
+                modeDiv.innerHTML = '🎯 לחץ על המפה לבחירת נקודת יעד';
+            } else {
+                modeDiv.className = 'selection-mode done';
+                modeDiv.innerHTML = '✓ מוצא ויעד נבחרו - לחץ "מצא מסלול"';
+            }
+        }
+        
+        // Handle map clicks
+        function onMapClick(e) {
+            // Find nearest node to click
+            const clickLat = e.latlng.lat;
+            const clickLng = e.latlng.lng;
+            
+            let nearestNode = null;
+            let minDist = Infinity;
+            
+            for (const [nodeId, node] of Object.entries(nodes)) {
+                const dist = Math.sqrt(
+                    Math.pow(node.lat - clickLat, 2) + 
+                    Math.pow(node.lon - clickLng, 2)
+                );
+                if (dist < minDist) {
+                    minDist = dist;
+                    nearestNode = { id: nodeId, ...node };
+                }
+            }
+            
+            if (nearestNode && minDist < 0.005) { // Within ~500m
+                if (selectionMode === 'source') {
+                    selectSource(nearestNode);
+                    selectionMode = 'dest';
+                    updateSelectionMode();
+                } else if (selectionMode === 'dest') {
+                    selectDest(nearestNode);
+                    selectionMode = 'done';
+                    updateSelectionMode();
+                } else {
+                    // Both selected, restart with new source
+                    clearRoute();
+                    selectSource(nearestNode);
+                    selectionMode = 'dest';
+                    updateSelectionMode();
+                }
+            }
+        }
+        
+        // Select source node
+        function selectSource(node) {
+            selectedSource = node;
+            const sourceSelect = document.getElementById('sourceNode');
+            
+            // Make sure the option exists, if not add it
+            let optionExists = false;
+            for (let opt of sourceSelect.options) {
+                if (opt.value === String(node.id)) {
+                    optionExists = true;
+                    break;
+                }
+            }
+            if (!optionExists) {
+                const newOpt = document.createElement('option');
+                newOpt.value = node.id;
+                newOpt.textContent = `צומת ${node.id}`;
+                sourceSelect.appendChild(newOpt);
+            }
+            sourceSelect.value = String(node.id);
+            
+            console.log('Source selected:', node.id, 'Value set:', sourceSelect.value);
+            
+            // Add/update source marker
+            if (sourceMarker) {
+                map.removeLayer(sourceMarker);
+            }
+            sourceMarker = L.marker([node.lat, node.lon], {
+                icon: L.divIcon({
+                    className: 'source-marker',
+                    html: '<div style="background: #4ade80; width: 24px; height: 24px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; font-size: 12px;">📍</div>',
+                    iconSize: [24, 24],
+                    iconAnchor: [12, 12]
+                })
+            }).addTo(map);
+            sourceMarker.bindPopup(`<div class="node-popup"><h4>📍 נקודת מוצא</h4>Node: ${node.id}</div>`);
+        }
+        
+        // Select destination node
+        function selectDest(node) {
+            selectedDest = node;
+            const destSelect = document.getElementById('destNode');
+            
+            // Make sure the option exists, if not add it
+            let optionExists = false;
+            for (let opt of destSelect.options) {
+                if (opt.value === String(node.id)) {
+                    optionExists = true;
+                    break;
+                }
+            }
+            if (!optionExists) {
+                const newOpt = document.createElement('option');
+                newOpt.value = node.id;
+                newOpt.textContent = `צומת ${node.id}`;
+                destSelect.appendChild(newOpt);
+            }
+            destSelect.value = String(node.id);
+            
+            console.log('Destination selected:', node.id, 'Value set:', destSelect.value);
+            
+            // Add/update destination marker
+            if (destMarker) {
+                map.removeLayer(destMarker);
+            }
+            destMarker = L.marker([node.lat, node.lon], {
+                icon: L.divIcon({
+                    className: 'dest-marker',
+                    html: '<div style="background: #f87171; width: 24px; height: 24px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; font-size: 12px;">🎯</div>',
+                    iconSize: [24, 24],
+                    iconAnchor: [12, 12]
+                })
+            }).addTo(map);
+            destMarker.bindPopup(`<div class="node-popup"><h4>🎯 נקודת יעד</h4>Node: ${node.id}</div>`);
+        }
+        
+        // Load graph data
+        async function loadGraph() {
+            showLoading(true);
+            try {
+                // Load nodes
+                const nodesResponse = await fetch('/api/graph/nodes');
+                const nodesData = await nodesResponse.json();
+                
+                if (nodesData.nodes) {
+                    nodes = nodesData.nodes;
+                    populateNodeSelectors();
+                    drawNodes();
+                    
+                    // Fit map to nodes bounds
+                    fitMapToNodes();
+                }
+                
+                // Load edges
+                const edgesResponse = await fetch('/api/graph/edges');
+                const edgesData = await edgesResponse.json();
+                
+                if (edgesData.edges) {
+                    edges = edgesData.edges;
+                    drawEdges();
+                }
+                
+                // Load stats
+                await loadStats();
+                
+                updateStatus('מחובר', true);
+            } catch (error) {
+                console.error('Error loading graph:', error);
+                updateStatus('שגיאת חיבור', false);
+            }
+            showLoading(false);
+        }
+        
+        // Fit map to show all nodes
+        function fitMapToNodes() {
+            const latlngs = [];
+            for (const node of Object.values(nodes)) {
+                if (node.lat && node.lon) {
+                    latlngs.push([node.lat, node.lon]);
+                }
+            }
+            if (latlngs.length > 0) {
+                const bounds = L.latLngBounds(latlngs);
+                map.fitBounds(bounds, { padding: [20, 20] });
+            }
+        }
+        
+        // Populate node selectors
+        function populateNodeSelectors() {
+            const sourceSelect = document.getElementById('sourceNode');
+            const destSelect = document.getElementById('destNode');
+            
+            // Clear existing options
+            sourceSelect.innerHTML = '<option value="">בחר או לחץ על המפה...</option>';
+            destSelect.innerHTML = '<option value="">בחר או לחץ על המפה...</option>';
+            
+            // Add node options (limit for performance)
+            const nodeIds = Object.keys(nodes).slice(0, 300);
+            nodeIds.forEach(nodeId => {
+                const node = nodes[nodeId];
+                const label = node.name || `צומת ${nodeId}`;
+                sourceSelect.innerHTML += `<option value="${nodeId}">${label}</option>`;
+                destSelect.innerHTML += `<option value="${nodeId}">${label}</option>`;
+            });
+            
+            // Add change handlers
+            sourceSelect.onchange = () => {
+                const nodeId = sourceSelect.value;
+                if (nodeId && nodes[nodeId]) {
+                    selectSource({ id: nodeId, ...nodes[nodeId] });
+                    if (selectionMode === 'source') {
+                        selectionMode = 'dest';
+                        updateSelectionMode();
+                    }
+                }
+            };
+            
+            destSelect.onchange = () => {
+                const nodeId = destSelect.value;
+                if (nodeId && nodes[nodeId]) {
+                    selectDest({ id: nodeId, ...nodes[nodeId] });
+                    if (selectionMode === 'dest') {
+                        selectionMode = 'done';
+                        updateSelectionMode();
+                    }
+                }
+            };
+        }
+        
+        // Draw nodes on map
+        function drawNodes() {
+            nodesLayer.clearLayers();
+            
+            // Only draw a subset for performance
+            const nodeIds = Object.keys(nodes);
+            const step = Math.max(1, Math.floor(nodeIds.length / 500)); // Max 500 nodes
+            
+            for (let i = 0; i < nodeIds.length; i += step) {
+                const nodeId = nodeIds[i];
+                const node = nodes[nodeId];
+                
+                if (node.lat && node.lon) {
+                    const circle = L.circleMarker([node.lat, node.lon], {
+                        radius: 4,
+                        fillColor: '#667eea',
+                        color: '#667eea',
+                        weight: 1,
+                        opacity: 0.8,
+                        fillOpacity: 0.6
+                    });
+                    
+                    circle.bindPopup(`
+                        <div class="node-popup">
+                            <h4>צומת ${nodeId}</h4>
+                            <p>Lat: ${node.lat.toFixed(6)}<br>Lon: ${node.lon.toFixed(6)}</p>
+                        </div>
+                    `);
+                    
+                    circle.on('click', (e) => {
+                        L.DomEvent.stopPropagation(e);
+                        const nodeData = { id: nodeId, ...node };
+                        
+                        if (selectionMode === 'source') {
+                            selectSource(nodeData);
+                            selectionMode = 'dest';
+                            updateSelectionMode();
+                        } else if (selectionMode === 'dest') {
+                            selectDest(nodeData);
+                            selectionMode = 'done';
+                            updateSelectionMode();
+                        } else {
+                            clearRoute();
+                            selectSource(nodeData);
+                            selectionMode = 'dest';
+                            updateSelectionMode();
+                        }
+                    });
+                    
+                    nodesLayer.addLayer(circle);
+                }
+            }
+        }
+        
+        // Draw edges on map with traffic colors
+        function drawEdges() {
+            edgesLayer.clearLayers();
+            
+            edges.forEach(edge => {
+                const sourceNode = nodes[edge.source];
+                const targetNode = nodes[edge.target];
+                
+                if (sourceNode && targetNode && sourceNode.lat && targetNode.lat) {
+                    // Check traffic data
+                    const edgeKey = `${edge.source}-${edge.target}`;
+                    const trafficLevel = trafficData[edgeKey] || 0;
+                    
+                    let color, weight, opacity;
+                    if (trafficLevel >= 5) {
+                        color = '#f87171'; // Red - heavy
+                        weight = 4;
+                        opacity = 0.9;
+                    } else if (trafficLevel >= 3) {
+                        color = '#fbbf24'; // Yellow - medium
+                        weight = 3;
+                        opacity = 0.8;
+                    } else {
+                        // Use travel time ratio if no traffic data
+                        const baseTime = edge.distance / 40 || 1;
+                        const trafficRatio = edge.travel_time / baseTime;
+                        if (trafficRatio < 1.3) {
+                            color = '#4ade80'; // Green
+                        } else if (trafficRatio < 2.0) {
+                            color = '#fbbf24'; // Yellow
+                        } else {
+                            color = '#f87171'; // Red
+                        }
+                        weight = 2;
+                        opacity = 0.5;
+                    }
+                    
+                    const line = L.polyline(
+                        [[sourceNode.lat, sourceNode.lon], [targetNode.lat, targetNode.lon]],
+                        { color, weight, opacity }
+                    );
+                    
+                    edgesLayer.addLayer(line);
+                }
+            });
+        }
+        
+        // Find route
+        async function findRoute() {
+            const sourceId = document.getElementById('sourceNode').value;
+            const destId = document.getElementById('destNode').value;
+            
+            if (!sourceId || !destId) {
+                alert('אנא בחר נקודת מוצא ויעד');
+                return;
+            }
+            
+            const btn = document.getElementById('findRouteBtn');
+            btn.disabled = true;
+            btn.innerHTML = '⏳ מחשב...';
+            
+            try {
+                const response = await fetch('/api/route', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        source: sourceId,
+                        destination: destId
+                    })
+                });
+                
+                const data = await response.json();
+                displayRouteResult(data);
+                
+                if (data.found) {
+                    drawRoute(data.path);
+                    document.getElementById('computeTime').textContent = 
+                        data.computation_time_ms.toFixed(1);
+                }
+            } catch (error) {
+                console.error('Error finding route:', error);
+                displayRouteResult({ error: error.message });
+            }
+            
+            btn.disabled = false;
+            btn.innerHTML = '🔍 מצא מסלול';
+        }
+        
+        // Display route result
+        function displayRouteResult(data) {
+            const resultDiv = document.getElementById('routeResult');
+            const titleDiv = document.getElementById('routeTitle');
+            const detailsDiv = document.getElementById('routeDetails');
+            
+            resultDiv.classList.remove('hidden', 'success', 'error');
+            
+            if (data.error) {
+                resultDiv.classList.add('error');
+                titleDiv.textContent = '❌ שגיאה';
+                detailsDiv.innerHTML = `<p>${data.error}</p>`;
+            } else if (data.found) {
+                resultDiv.classList.add('success');
+                titleDiv.textContent = '✅ נמצא מסלול!';
+                
+                // Show spawn car button
+                document.getElementById('spawnCarBtn').classList.remove('hidden');
+                
+                // Format travel time properly (already in seconds)
+                const totalSeconds = data.total_time;
+                let timeStr;
+                if (totalSeconds >= 3600) {
+                    const hours = Math.floor(totalSeconds / 3600);
+                    const mins = Math.round((totalSeconds % 3600) / 60);
+                    timeStr = `${hours} שעות ${mins} דקות`;
+                } else {
+                    const mins = Math.round(totalSeconds / 60);
+                    timeStr = `${mins} דקות`;
+                }
+                
+                // Calculate distance from path
+                let totalDistKm = 0;
+                if (data.path && data.path.length > 1) {
+                    for (let i = 0; i < data.path.length - 1; i++) {
+                        const n1 = nodes[data.path[i]];
+                        const n2 = nodes[data.path[i+1]];
+                        if (n1 && n2) {
+                            // Haversine formula for distance
+                            const R = 6371; // km
+                            const dLat = (n2.lat - n1.lat) * Math.PI / 180;
+                            const dLon = (n2.lon - n1.lon) * Math.PI / 180;
+                            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                                Math.cos(n1.lat * Math.PI / 180) * Math.cos(n2.lat * Math.PI / 180) *
+                                Math.sin(dLon/2) * Math.sin(dLon/2);
+                            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+                            totalDistKm += R * c;
+                        }
+                    }
+                }
+                
+                detailsDiv.innerHTML = `
+                    <div class="route-stat">
+                        <span class="route-stat-label">⏱️ זמן נסיעה</span>
+                        <span class="route-stat-value">${timeStr}</span>
+                    </div>
+                    <div class="route-stat">
+                        <span class="route-stat-label">📏 מרחק</span>
+                        <span class="route-stat-value">${totalDistKm.toFixed(1)} ק"מ</span>
+                    </div>
+                    <div class="route-stat">
+                        <span class="route-stat-label">📍 צמתים במסלול</span>
+                        <span class="route-stat-value">${data.path_length}</span>
+                    </div>
+                    <div class="route-stat">
+                        <span class="route-stat-label">⚡ זמן חישוב</span>
+                        <span class="route-stat-value">${data.computation_time_ms.toFixed(2)} ms</span>
+                    </div>
+                `;
+            } else {
+                resultDiv.classList.add('error');
+                titleDiv.textContent = '❌ לא נמצא מסלול';
+                detailsDiv.innerHTML = '<p>לא ניתן למצוא מסלול בין הנקודות שנבחרו</p>';
+            }
+        }
+        
+        // Draw route on map
+        function drawRoute(path) {
+            routeLayer.clearLayers();
+            
+            if (!path || path.length < 2) return;
+            
+            const latlngs = [];
+            path.forEach(nodeId => {
+                const node = nodes[nodeId];
+                if (node && node.lat && node.lon) {
+                    latlngs.push([node.lat, node.lon]);
+                }
+            });
+            
+            if (latlngs.length > 1) {
+                // Draw route line
+                const routeLine = L.polyline(latlngs, {
+                    color: '#667eea',
+                    weight: 6,
+                    opacity: 0.9
+                });
+                routeLayer.addLayer(routeLine);
+                
+                // Add animated dots along the route
+                const decorator = L.polyline(latlngs, {
+                    color: 'white',
+                    weight: 2,
+                    opacity: 0.8,
+                    dashArray: '10, 20'
+                });
+                routeLayer.addLayer(decorator);
+                
+                // Fit map to route
+                map.fitBounds(routeLine.getBounds(), { padding: [50, 50] });
+            }
+        }
+        
+        // Clear route
+        function clearRoute() {
+            routeLayer.clearLayers();
+            
+            if (sourceMarker) {
+                map.removeLayer(sourceMarker);
+                sourceMarker = null;
+            }
+            if (destMarker) {
+                map.removeLayer(destMarker);
+                destMarker = null;
+            }
+            
+            selectedSource = null;
+            selectedDest = null;
+            
+            document.getElementById('sourceNode').value = '';
+            document.getElementById('destNode').value = '';
+            document.getElementById('routeResult').classList.add('hidden');
+            document.getElementById('spawnCarBtn').classList.add('hidden');
+            
+            selectionMode = 'source';
+            updateSelectionMode();
+        }
+        
+        // =====================================================================
+        // SIMULATION FUNCTIONS
+        // =====================================================================
+        
+        async function startSimulation() {
+            const carCount = parseInt(document.getElementById('carCount').value) || 20;
+            
+            try {
+                const response = await fetch('/api/simulation/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ car_count: carCount })
+                });
+                
+                const data = await response.json();
+                if (data.success) {
+                    simulationRunning = true;
+                    document.getElementById('startSimBtn').classList.add('hidden');
+                    document.getElementById('stopSimBtn').classList.remove('hidden');
+                    document.getElementById('simStats').classList.remove('hidden');
+                    
+                    // Start polling for car positions
+                    simulationInterval = setInterval(updateSimulation, 100);
+                }
+            } catch (error) {
+                console.error('Error starting simulation:', error);
+            }
+        }
+        
+        async function stopSimulation() {
+            try {
+                await fetch('/api/simulation/stop', { method: 'POST' });
+                
+                simulationRunning = false;
+                document.getElementById('startSimBtn').classList.remove('hidden');
+                document.getElementById('stopSimBtn').classList.add('hidden');
+                document.getElementById('simStats').classList.add('hidden');
+                
+                if (simulationInterval) {
+                    clearInterval(simulationInterval);
+                    simulationInterval = null;
+                }
+                
+                // Clear car markers
+                carsLayer.clearLayers();
+                carMarkers = {};
+                trafficData = {};
+                userCarId = null;  // Reset user's car
+                drawEdges(); // Redraw edges without traffic
+            } catch (error) {
+                console.error('Error stopping simulation:', error);
+            }
+        }
+        
+        async function spawnCarOnRoute() {
+            // Spawn a single car on the user's selected route
+            if (!selectedSource || !selectedDest) {
+                alert('נא לבחור נקודת מוצא ונקודת יעד');
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/simulation/spawn_car', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        source: selectedSource.id,
+                        destination: selectedDest.id
+                    })
+                });
+                
+                const data = await response.json();
+                if (data.success) {
+                    // Save user's car ID for special icon
+                    userCarId = data.car_id;
+                    
+                    // Start simulation polling if not already running
+                    if (!simulationRunning) {
+                        simulationRunning = true;
+                        document.getElementById('startSimBtn').classList.add('hidden');
+                        document.getElementById('stopSimBtn').classList.remove('hidden');
+                        document.getElementById('simStats').classList.remove('hidden');
+                        simulationInterval = setInterval(updateSimulation, 100);
+                    }
+                    console.log('Car spawned:', data.car_id);
+                } else {
+                    alert('שגיאה: ' + (data.error || 'לא ניתן לשלוח מכונית'));
+                }
+            } catch (error) {
+                console.error('Error spawning car:', error);
+                alert('שגיאה בשליחת מכונית');
+            }
+        }
+        
+        async function updateSimulation() {
+            if (!simulationRunning) return;
+            
+            try {
+                const response = await fetch('/api/simulation/cars');
+                const data = await response.json();
+                
+                // Update traffic data
+                trafficData = data.traffic || {};
+                
+                // Update cars on map
+                updateCarMarkers(data.cars || []);
+                
+                // Update stats
+                if (data.stats) {
+                    document.getElementById('activeCars').textContent = data.stats.moving || 0;
+                    document.getElementById('congestedRoads').textContent = data.stats.congested_edges || 0;
+                    document.getElementById('reroutedCars').textContent = data.stats.rerouting || 0;
+                }
+                
+                // Redraw edges with traffic colors (every 10th update)
+                if (Math.random() < 0.1) {
+                    drawEdges();
+                }
+            } catch (error) {
+                console.error('Error updating simulation:', error);
+            }
+        }
+        
+        function updateCarMarkers(cars) {
+            // Track which cars we've seen this update
+            const seenCars = new Set();
+            
+            cars.forEach(car => {
+                seenCars.add(car.id);
+                
+                if (car.lat && car.lon) {
+                    // Check if this is the user's special car
+                    const isUserCar = car.id === userCarId;
+                    
+                    if (carMarkers[car.id]) {
+                        // Update existing marker position
+                        carMarkers[car.id].setLatLng([car.lat, car.lon]);
+                    } else {
+                        // Create car icon - special airplane for user, car for others
+                        let iconHtml, iconSize;
+                        
+                        if (isUserCar) {
+                            // User's car = Waze-style airplane/special icon
+                            iconHtml = `
+                                <div style="
+                                    font-size: 28px;
+                                    filter: drop-shadow(2px 2px 3px rgba(0,0,0,0.5));
+                                    transform: rotate(-45deg);
+                                    animation: pulse-glow 1.5s infinite;
+                                ">✈️</div>
+                            `;
+                            iconSize = [32, 32];
+                        } else {
+                            // Regular cars with color
+                            const carEmojis = ['🚗', '🚙', '🚕', '🚐'];
+                            const carEmoji = carEmojis[car.id % carEmojis.length];
+                            iconHtml = `
+                                <div style="
+                                    font-size: 20px;
+                                    filter: drop-shadow(1px 1px 2px rgba(0,0,0,0.4));
+                                ">${carEmoji}</div>
+                            `;
+                            iconSize = [24, 24];
+                        }
+                        
+                        const carIcon = L.divIcon({
+                            className: isUserCar ? 'user-car-marker' : 'car-marker',
+                            html: iconHtml,
+                            iconSize: iconSize,
+                            iconAnchor: [iconSize[0]/2, iconSize[1]/2]
+                        });
+                        
+                        const marker = L.marker([car.lat, car.lon], { icon: carIcon });
+                        
+                        const carLabel = isUserCar ? '✈️ המכונית שלך' : `🚗 מכונית ${car.id}`;
+                        marker.bindPopup(`
+                            <div class="node-popup">
+                                <h4>${carLabel}</h4>
+                                <p>סטטוס: ${car.status}<br>
+                                צמתים נותרו: ${car.path_remaining}</p>
+                            </div>
+                        `);
+                        
+                        carsLayer.addLayer(marker);
+                        carMarkers[car.id] = marker;
+                    }
+                }
+            });
+            
+            // Remove markers for cars that no longer exist
+            Object.keys(carMarkers).forEach(carId => {
+                if (!seenCars.has(parseInt(carId))) {
+                    carsLayer.removeLayer(carMarkers[carId]);
+                    delete carMarkers[carId];
+                }
+            });
+        }
+        
+        // Load stats
+        async function loadStats() {
+            try {
+                const response = await fetch('/api/graph/stats');
+                const data = await response.json();
+                
+                document.getElementById('nodeCount').textContent = data.node_count || '-';
+                document.getElementById('edgeCount').textContent = data.edge_count || '-';
+                document.getElementById('backend').textContent = 
+                    data.backend === 'cpp' ? 'C++' : 'Python';
+            } catch (error) {
+                console.error('Error loading stats:', error);
+            }
+        }
+        
+        // Update status
+        function updateStatus(text, isOnline) {
+            document.getElementById('statusText').textContent = text;
+            document.getElementById('statusDot').style.background = 
+                isOnline ? '#4ade80' : '#f87171';
+        }
+        
+        // Show/hide loading
+        function showLoading(show) {
+            document.getElementById('loading').classList.toggle('hidden', !show);
+        }
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            initMap();
+            loadGraph();
+            updateSelectionMode();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\moshe\Desktop\CSBUI\שנה ג\תכנות מקבילי\waze\cpp\build\CMakeFiles\1d0cc6ad0d3d1b9271832a7ffc9cd405\generate.stamp.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{55D30DDC-B5C4-32F5-A0C4-9BFB529DD6FD}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

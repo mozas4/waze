@@ -1,0 +1,8 @@
+C:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp/build/CMakeFiles/waze_core.dir
+C:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp/build/CMakeFiles/waze_cpp.dir
+C:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp/build/CMakeFiles/waze_test.dir
+C:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp/build/CMakeFiles/INSTALL.dir
+C:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp/build/CMakeFiles/ALL_BUILD.dir
+C:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp/build/CMakeFiles/ZERO_CHECK.dir
+C:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp/build/third_party/pybind11/CMakeFiles/INSTALL.dir
+C:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp/build/third_party/pybind11/CMakeFiles/ALL_BUILD.dir
