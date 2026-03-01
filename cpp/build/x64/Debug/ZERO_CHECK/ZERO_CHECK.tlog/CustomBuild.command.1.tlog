@@ -1,0 +1,10 @@
+^C:\USERS\MOSHE\DESKTOP\CSBUI\שנה ג\תכנות מקבילי\WAZE\CPP\BUILD\CMAKEFILES\1D0CC6AD0D3D1B9271832A7FFC9CD405\GENERATE.STAMP.RULE
+setlocal
+"C:\Program Files\CMake\bin\cmake.exe" "-SC:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp" "-BC:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp/build" --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file "C:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp/build/waze_backend.sln"
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

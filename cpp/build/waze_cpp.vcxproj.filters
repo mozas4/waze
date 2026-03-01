@@ -1,0 +1,16 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="C:\Users\moshe\Desktop\CSBUI\שנה ג\תכנות מקבילי\waze\cpp\bindings\python_bindings.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\moshe\Desktop\CSBUI\שנה ג\תכנות מקבילי\waze\cpp\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{DD40432E-8A8F-3B60-9AC6-CFBAD62330BA}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

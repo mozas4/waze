@@ -47,19 +47,16 @@ def load_ramat_gan_graph(use_cache: bool = True, network_type: str = 'drive') ->
     print("  ⏳ This may take 1-2 minutes on first run...")
     
     try:
-        # Try using bounding box coordinates (more reliable than place name)
+        # Ramat Gan full area - larger bounding box for more roads
         # Ramat Gan coordinates: approximately 32.07°N, 34.82°E
-        # Using a smaller area for faster download
-        north, south = 32.095, 32.050
-        east, west = 34.850, 34.800
+        north, south = 32.10, 32.04
+        east, west = 34.86, 34.79
         
-        print(f"  📍 Downloading area: {south:.3f}°S to {north:.3f}°N, {west:.3f}°W to {east:.3f}°E")
+        print(f"  📍 Downloading area: {south:.3f}°N to {north:.3f}°N, {west:.3f}°E to {east:.3f}°E")
         
+        # New osmnx API uses bbox tuple: (left, bottom, right, top) = (west, south, east, north)
         G = ox.graph_from_bbox(
-            north=north,
-            south=south,
-            east=east,
-            west=west,
+            bbox=(west, south, east, north),
             network_type=network_type,
             simplify=True
         )

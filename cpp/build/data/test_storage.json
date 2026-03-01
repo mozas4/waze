@@ -1,0 +1,10 @@
+{
+  "settings": {
+    "threshold": 0.5,
+    "traffic_enabled": true
+  },
+  "user": {
+    "age": 30,
+    "name": "John Doe"
+  }
+}

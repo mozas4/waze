@@ -8,9 +8,10 @@ from graph.random_graph import generate_random_graph
 from graph.graph_manager import GraphManager
 from server.adaptive_dijkstra import AdaptiveDijkstra, demonstrate_adaptive_dijkstra, THRESHOLD
 
-# Create a test graph
-print("Creating test graph with 50 nodes...")
-G = generate_random_graph(num_nodes=50, seed=42)
+# Create a test graph with high connectivity to force longer paths
+# More nodes + high connectivity = many neighbors per node (triggers parallel processing)
+print("Creating test graph with 1000 nodes...")
+G = generate_random_graph(num_nodes=1000, connectivity=80, seed=42)
 graph_manager = GraphManager(G)
 
 print(f"\n✓ Graph created: {G.number_of_nodes()} nodes, {G.number_of_edges()} edges")

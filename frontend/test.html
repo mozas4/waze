@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Graph - בדיקת אלגוריתם</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 15px 20px;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+        
+        .main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        .sidebar {
+            width: 350px;
+            background: #16213e;
+            padding: 20px;
+            overflow-y: auto;
+        }
+        
+        .sidebar h3 {
+            color: #667eea;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 8px;
+        }
+        
+        #map {
+            flex: 1;
+            height: 100%;
+        }
+        
+        .btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+            font-size: 14px;
+        }
+        
+        .btn:hover {
+            background: #5a6fd8;
+        }
+        
+        .btn.success {
+            background: #4ade80;
+        }
+        
+        .btn.danger {
+            background: #ef4444;
+        }
+        
+        .scenario {
+            background: #2a2a3e;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 8px;
+            border: 1px solid #444;
+        }
+        
+        .scenario h4 {
+            color: #4ade80;
+            margin-bottom: 8px;
+        }
+        
+        .stats {
+            background: #2a2a3e;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🧪 Test Graph - בדיקת אלגוריתם תנועה</h1>
+        <p>גרף פשוט לבדיקת טיפול בעומסי תנועה ומסלולים חלופיים</p>
+    </div>
+    
+    <div class="main-content">
+        <div class="sidebar">
+            <h3>📋 תרחישי בדיקה</h3>
+            
+            <div class="scenario">
+                <h4>🚗 זרימה רגילה</h4>
+                <p>3 מכוניות, מסלול ישיר 1→10</p>
+                <button class="btn" onclick="runScenario('normal')">הפעל בדיקה</button>
+            </div>
+            
+            <div class="scenario">
+                <h4>🚦 עומס כבד</h4>
+                <p>10 מכוניות, צפוי מעקף 4→8</p>
+                <button class="btn" onclick="runScenario('heavy')">הפעל בדיקה</button>
+            </div>
+            
+            <div class="scenario">
+                <h4>🔄 בדיקת מעקף</h4>
+                <p>6 מכוניות, בדיקת חלופה</p>
+                <button class="btn" onclick="runScenario('alternative')">הפעל בדיקה</button>
+            </div>
+            
+            <div class="scenario">
+                <h4>✈️ המכונית שלך</h4>
+                <p>שלח מכונית מיוחדת</p>
+                <button class="btn success" onclick="spawnUserCar()">שלח מכונית</button>
+            </div>
+            
+            <h3 style="margin-top: 30px;">🎮 בקרת סימולציה</h3>
+            <button class="btn danger" onclick="stopSimulation()">⏹️ עצור הכל</button>
+            <button class="btn" onclick="clearAll()">🗑️ נקה הכל</button>
+            
+            <div class="stats" id="stats">
+                <h4>📊 סטטיסטיקות</h4>
+                <p>מכוניות פעילות: <span id="activeCars">0</span></p>
+                <p>כבישים עמוסים: <span id="congestedRoads">0</span></p>
+            </div>
+            
+            <h3 style="margin-top: 30px;">ℹ️ הסבר הגרף</h3>
+            <div style="font-size: 12px; color: #ccc;">
+                <p><strong>מסלול ראשי:</strong> 1→2→3→4→5→6→7→8→9→10 (קו כחול)</p>
+                <p><strong>מעקף:</strong> 4→11→12→8 (קו כתום למעלה)</p>
+                <p><br><strong>איך זה עובד:</strong></p>
+                <p>• זרימה רגילה: מכוניות הולכות בקו הישר</p>
+                <p>• כשיש עומס ב-4→5→6→7: מכוניות עוקפות דרך 11 ו-12 (רואים את העקומה למעלה!)</p>
+            </div>
+        </div>
+        
+        <div id="map"></div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        let map, nodesLayer, edgesLayer, carsLayer;
+        let nodes = {};
+        let simulationInterval = null;
+        let userCarId = null;
+        let carMarkers = {};
+        
+        // Initialize map
+        function initMap() {
+            map = L.map('map').setView([32.08, 34.845], 13);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+            
+            nodesLayer = L.layerGroup().addTo(map);
+            edgesLayer = L.layerGroup().addTo(map);
+            carsLayer = L.layerGroup().addTo(map);
+            
+            loadTestGraph();
+        }
+        
+        async function loadTestGraph() {
+            try {
+                const response = await fetch('/api/test/graph');
+                const data = await response.json();
+                
+                nodes = data.nodes;
+                drawNodes();
+                drawEdges();
+                
+            } catch (error) {
+                console.error('Error loading test graph:', error);
+            }
+        }
+        
+        function drawNodes() {
+            nodesLayer.clearLayers();
+            
+            Object.entries(nodes).forEach(([nodeId, node]) => {
+                const id = parseInt(nodeId);
+                const isBypass = id === 11 || id === 12;
+                const color = id == 1 ? '#4ade80' : id == 10 ? '#ef4444' : isBypass ? '#f39c12' : '#667eea';
+                const label = id == 1 ? 'START' : id == 10 ? 'END' : isBypass ? 'BYPASS ' + id : nodeId;
+                
+                const marker = L.circleMarker([node.lat, node.lon], {
+                    radius: id == 1 || id == 10 ? 10 : isBypass ? 8 : 6,
+                    fillColor: color,
+                    color: 'white',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.9
+                });
+                
+                marker.bindPopup(`<b>Node ${nodeId}</b><br>${label}`);
+                nodesLayer.addLayer(marker);
+                
+                // Add labels for main nodes and bypass nodes
+                if (id == 1 || id == 10 || isBypass) {
+                    const labelMarker = L.marker([node.lat, node.lon], {
+                        icon: L.divIcon({
+                            className: 'node-label',
+                            html: `<div style="color: ${isBypass ? '#f39c12' : 'white'}; font-weight: bold; text-shadow: 1px 1px 2px rgba(0,0,0,0.8);">${label}</div>`,
+                            iconSize: [60, 20],
+                            iconAnchor: [30, -15]
+                        })
+                    });
+                    nodesLayer.addLayer(labelMarker);
+                }
+            });
+        }
+        
+        function drawEdges() {
+            edgesLayer.clearLayers();
+            
+            // Draw main route (straight line 1→10)
+            const mainRoute = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+            drawPath(mainRoute, '#667eea', 6, 'Main Route 1→10 (straight)');
+            
+            // Draw bypass curved path (4→11→12→8)
+            const bypass = [4, 11, 12, 8];
+            drawPath(bypass, '#f39c12', 5, 'Bypass 4→11→12→8 (curved above)');
+        }
+        
+        function drawPath(nodeIds, color, weight, label) {
+            const latlngs = nodeIds.map(id => [nodes[id].lat, nodes[id].lon]);
+            
+            const line = L.polyline(latlngs, {
+                color: color,
+                weight: weight,
+                opacity: 0.8
+            });
+            
+            line.bindPopup(label);
+            edgesLayer.addLayer(line);
+        }
+        
+        async function runScenario(type) {
+            const scenarios = {
+                normal: { car_count: 3, description: 'Normal flow test - should use main route' },
+                heavy: { car_count: 10, description: 'Heavy traffic test - should trigger bypass 4→8' },
+                alternative: { car_count: 6, description: 'Alternative route test' }
+            };
+            
+            const scenario = scenarios[type];
+            if (!scenario) return;
+            
+            try {
+                // Start simulation with test graph
+                await fetch('/api/test/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(scenario)
+                });
+                
+                if (!simulationInterval) {
+                    simulationInterval = setInterval(updateSimulation, 200);
+                }
+                
+            } catch (error) {
+                console.error('Error running scenario:', error);
+            }
+        }
+        
+        async function spawnUserCar() {
+            try {
+                const response = await fetch('/api/simulation/spawn_car', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ source: 1, destination: 10 })
+                });
+                
+                const data = await response.json();
+                if (data.success) {
+                    userCarId = data.car_id;
+                    if (!simulationInterval) {
+                        simulationInterval = setInterval(updateSimulation, 200);
+                    }
+                }
+            } catch (error) {
+                console.error('Error spawning user car:', error);
+            }
+        }
+        
+        async function updateSimulation() {
+            try {
+                const response = await fetch('/api/simulation/cars');
+                const data = await response.json();
+                
+                updateCarMarkers(data.cars || []);
+                
+                if (data.stats) {
+                    document.getElementById('activeCars').textContent = data.stats.moving || 0;
+                    document.getElementById('congestedRoads').textContent = data.stats.congested_edges || 0;
+                }
+                
+            } catch (error) {
+                console.error('Error updating simulation:', error);
+            }
+        }
+        
+        function updateCarMarkers(cars) {
+            const seenCars = new Set();
+            
+            cars.forEach(car => {
+                seenCars.add(car.id);
+                
+                if (car.lat && car.lon) {
+                    const isUserCar = car.id === userCarId;
+                    
+                    if (carMarkers[car.id]) {
+                        carMarkers[car.id].setLatLng([car.lat, car.lon]);
+                    } else {
+                        let iconHtml;
+                        if (isUserCar) {
+                            iconHtml = `<div style="font-size: 24px; filter: drop-shadow(2px 2px 3px rgba(0,0,0,0.5)); animation: pulse 1s infinite;">✈️</div>`;
+                        } else {
+                            const carEmojis = ['🚗', '🚙', '🚕', '🚐'];
+                            iconHtml = `<div style="font-size: 18px; filter: drop-shadow(1px 1px 2px rgba(0,0,0,0.4));">${carEmojis[car.id % carEmojis.length]}</div>`;
+                        }
+                        
+                        const marker = L.marker([car.lat, car.lon], {
+                            icon: L.divIcon({
+                                html: iconHtml,
+                                iconSize: [24, 24],
+                                iconAnchor: [12, 12]
+                            })
+                        });
+                        
+                        const label = isUserCar ? '✈️ המכונית שלך' : `🚗 מכונית ${car.id}`;
+                        marker.bindPopup(`<b>${label}</b><br>Status: ${car.status}`);
+                        
+                        carsLayer.addLayer(marker);
+                        carMarkers[car.id] = marker;
+                    }
+                }
+            });
+            
+            // Remove old markers
+            Object.keys(carMarkers).forEach(carId => {
+                if (!seenCars.has(parseInt(carId))) {
+                    carsLayer.removeLayer(carMarkers[carId]);
+                    delete carMarkers[carId];
+                }
+            });
+        }
+        
+        async function stopSimulation() {
+            try {
+                await fetch('/api/simulation/stop', { method: 'POST' });
+                if (simulationInterval) {
+                    clearInterval(simulationInterval);
+                    simulationInterval = null;
+                }
+            } catch (error) {
+                console.error('Error stopping simulation:', error);
+            }
+        }
+        
+        async function clearAll() {
+            await stopSimulation();
+            carsLayer.clearLayers();
+            carMarkers = {};
+            userCarId = null;
+        }
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', initMap);
+        
+        // Add CSS for pulse animation
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes pulse {
+                0%, 100% { transform: scale(1); }
+                50% { transform: scale(1.1); }
+            }
+        `;
+        document.head.appendChild(style);
+    </script>
+</body>
+</html>

@@ -200,9 +200,13 @@ class AdaptiveDijkstra:
                 continue
             
             # Get edge weight (travel time)
-            edge_weight = self.graph[current_node][neighbor].get(
-                'current_travel_time', 1.0
-            )
+            # For MultiDiGraph, self.graph[u][v] returns dict of edges {key: {data}}
+            edge_dict = self.graph[current_node][neighbor]
+            if edge_dict:
+                first_key = next(iter(edge_dict))
+                edge_weight = edge_dict[first_key].get('current_travel_time', 1.0)
+            else:
+                edge_weight = 1.0
             
             new_distance = current_dist + edge_weight
             
@@ -298,9 +302,13 @@ class AdaptiveDijkstra:
             return neighbor, distances[neighbor], False
         
         # Get edge weight
-        edge_weight = self.graph[current_node][neighbor].get(
-            'current_travel_time', 1.0
-        )
+        # For MultiDiGraph, self.graph[u][v] returns dict of edges {key: {data}}
+        edge_dict = self.graph[current_node][neighbor]
+        if edge_dict:
+            first_key = next(iter(edge_dict))
+            edge_weight = edge_dict[first_key].get('current_travel_time', 1.0)
+        else:
+            edge_weight = 1.0
         new_distance = current_dist + edge_weight
         
         # ATOMIC UPDATE: CAS (Compare-And-Swap) pattern

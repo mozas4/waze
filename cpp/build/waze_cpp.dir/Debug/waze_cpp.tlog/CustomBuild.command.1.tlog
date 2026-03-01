@@ -1,0 +1,10 @@
+^C:\USERS\MOSHE\DESKTOP\CSBUI\שנה ג\תכנות מקבילי\WAZE\CPP\CMAKELISTS.TXT
+setlocal
+"C:\Program Files\CMake\bin\cmake.exe" "-SC:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp" "-BC:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp/build" --check-stamp-file "C:/Users/moshe/Desktop/CSBUI/שנה ג/תכנות מקבילי/waze/cpp/build/CMakeFiles/generate.stamp"
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd
