@@ -40,10 +40,15 @@ If a node has >= THRESHOLD neighbors:
   
 If a node has < THRESHOLD neighbors:
   -> Use sequential processing (regular loop)
-  
-This threshold represents the break-even point where the overhead
-of thread creation is justified by the parallelism benefits.
-Empirically, 50 neighbors is a reasonable threshold for most graphs.
+
+We use THRESHOLD = 50 for EDUCATIONAL purposes:
+  - Low enough to trigger both branches in demos
+  - Students can observe the adaptive decision-making
+  - Demonstrates the industry-standard pattern
+
+NOTE: In Python, the GIL limits true parallelism, so sequential is
+often faster. In Java/C++/Go, this threshold would give real speedups.
+The value here is learning the PATTERN, not raw performance.
 """
 
 NUM_WORKERS = 4
