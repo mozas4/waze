@@ -37,6 +37,14 @@ except ImportError as e:
     print("[INFO] Falling back to Python implementation")
     from graph.graph_manager import GraphManager as PyGraphManager
 
+# Import simulation components
+from simulation.car_simulator import CarSimulator
+from server.adaptive_dijkstra import AdaptiveDijkstra as PyAdaptiveDijkstra
+if USE_CPP_BACKEND:
+    pass  # Already imported PyGraphManager not needed
+else:
+    pass  # PyGraphManager already imported above
+
 # Global services
 app = Flask(__name__, 
             static_folder='../frontend',
@@ -47,7 +55,12 @@ CORS(app)
 graph_manager = None
 dijkstra = None
 json_storage = None
+car_simulator = None
+py_graph_manager = None  # Python graph manager for simulation
+py_dijkstra = None  # Python Dijkstra for simulation
 server_start_time = time.time()
+cpp_node_to_osm = {}  # Maps C++ node IDs to OSM/node IDs used by simulator
+osm_node_to_cpp = {}  # Maps OSM/node IDs to C++ node IDs
 
 # Import Ramat Gan graph loader
 try:
@@ -153,6 +166,10 @@ def initialize_services():
             if node_mapping is None:
                 print("  ! Failed to load Ramat Gan, falling back to random graph")
                 graph.RandomGraph.generate_watts_strogatz(graph_manager, 100, 4, 0.3, 42)
+            else:
+                global osm_node_to_cpp, cpp_node_to_osm
+                osm_node_to_cpp = node_mapping
+                cpp_node_to_osm = reverse_mapping
         else:
             # Generate random graph as fallback
             graph.RandomGraph.generate_watts_strogatz(graph_manager, 100, 4, 0.3, 42)
@@ -171,8 +188,53 @@ def initialize_services():
         print(f"  ✓ Python GraphManager: {stats['num_nodes']} nodes, "
               f"{stats['num_edges']} edges")
     
+    # Initialize car simulator (uses Python graph for simulation)
+    _init_car_simulator()
+    
     print("\n  ✓ Services initialized!")
     print("=" * 50 + "\n")
+
+
+def _init_car_simulator():
+    """Initialize car simulator with a Python-side graph for simulation."""
+    global car_simulator, py_graph_manager, py_dijkstra
+    
+    try:
+        if HAS_RAMAT_GAN:
+            nx_graph = load_ramat_gan_graph(use_cache=True)
+        else:
+            nx_graph = None
+        
+        from graph.graph_manager import GraphManager as _PyGM
+        py_graph_manager = _PyGM(graph=nx_graph)
+        py_dijkstra = PyAdaptiveDijkstra(py_graph_manager.graph)
+        
+        car_simulator = CarSimulator(graph_manager=py_graph_manager, dijkstra=py_dijkstra)
+        
+        # Set nodes for position calculations
+        nodes_dict = {}
+        for node_id in py_graph_manager.graph.nodes():
+            node_data = py_graph_manager.graph.nodes[node_id]
+            nodes_dict[str(node_id)] = {
+                'lat': node_data.get('lat', node_data.get('y', 0)),
+                'lon': node_data.get('lon', node_data.get('x', 0))
+            }
+        car_simulator.set_nodes(nodes_dict)
+        print("  ✓ Car simulator ready")
+    except Exception as e:
+        print(f"  ⚠ Car simulator init failed: {e}")
+        import traceback
+        traceback.print_exc()
+        car_simulator = None
+
+
+def _convert_cpp_id_to_sim(node_id: int) -> int:
+    """Translate C++ node ID to simulator/node ID space."""
+    if node_id is None:
+        return None
+    if not cpp_node_to_osm:
+        return node_id
+    return cpp_node_to_osm.get(node_id, node_id)
 
 
 # =============================================================================
@@ -240,13 +302,18 @@ def get_edges():
     try:
         if USE_CPP_BACKEND:
             edges_data = []
+            seen_edges = set()
             for node_id in graph_manager.get_nodes():
                 neighbors = graph_manager.get_neighbors(node_id)
                 for neighbor_id, edge in neighbors:
-                    if node_id < neighbor_id:  # Avoid duplicates for bidirectional
-                        edges_data.append({
-                            'source': str(node_id),
-                            'target': str(neighbor_id),
+                    # Deduplicate: for display we show each physical road once
+                    edge_pair = (min(node_id, neighbor_id), max(node_id, neighbor_id))
+                    if edge_pair in seen_edges:
+                        continue
+                    seen_edges.add(edge_pair)
+                    edges_data.append({
+                        'source': str(node_id),
+                        'target': str(neighbor_id),
                             'base_time': edge.base_time,
                             'current_time': edge.current_time,
                             'traffic_multiplier': edge.traffic_multiplier,
@@ -517,6 +584,184 @@ def storage_set():
         
         json_storage.set_string(key, str(value))
         return jsonify({'success': True, 'key': key})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+# =============================================================================
+# SIMULATION ENDPOINTS
+# =============================================================================
+
+@app.route('/api/simulation/start', methods=['POST'])
+def start_simulation():
+    """Start car simulation."""
+    if not car_simulator:
+        return jsonify({'error': 'Car simulator not available'}), 501
+    try:
+        data = request.get_json() or {}
+        car_count = data.get('car_count', 20)
+        
+        car_simulator.clear_all()
+        cars = car_simulator.spawn_multiple_cars(car_count)
+        car_simulator.start()
+        
+        return jsonify({
+            'success': True,
+            'cars_spawned': len(cars),
+            'message': f'Started simulation with {len(cars)} cars'
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/simulation/spawn_car', methods=['POST'])
+def spawn_single_car():
+    """Spawn a single car with specific source and destination."""
+    if not car_simulator:
+        return jsonify({'error': 'Car simulator not available'}), 501
+    try:
+        data = request.get_json() or {}
+        source = data.get('source')
+        destination = data.get('destination')
+        frontend_path = data.get('path')  # Pre-computed path from /api/route (C++ IDs)
+        
+        if not source or not destination:
+            return jsonify({'error': 'Missing source or destination'}), 400
+        
+        source_cpp = int(source)
+        destination_cpp = int(destination)
+        source_osm = _convert_cpp_id_to_sim(source_cpp)
+        destination_osm = _convert_cpp_id_to_sim(destination_cpp)
+        
+        # If frontend sent the pre-computed path, convert it to OSM IDs
+        # so the car follows the exact same route the user saw
+        osm_path = None
+        if frontend_path and cpp_node_to_osm:
+            osm_path = []
+            for cpp_id_str in frontend_path:
+                cpp_id = int(cpp_id_str)
+                osm_id = cpp_node_to_osm.get(cpp_id)
+                if osm_id is not None:
+                    osm_path.append(osm_id)
+                else:
+                    osm_path = None  # Invalid path, fall back to recalc
+                    break
+        
+        car = car_simulator.spawn_car(
+            source=source_osm,
+            destination=destination_osm,
+            path=osm_path
+        )
+        
+        if car:
+            if not car_simulator.running:
+                car_simulator.start()
+            
+            return jsonify({
+                'success': True,
+                'car_id': car.id,
+                'path_length': len(car.path),
+                'message': f'Car {car.id} spawned from {source_cpp} to {destination_cpp}'
+            })
+        else:
+            return jsonify({'error': 'Could not spawn car - no path found'}), 400
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/simulation/stop', methods=['POST'])
+def stop_simulation():
+    """Stop car simulation."""
+    if not car_simulator:
+        return jsonify({'error': 'Car simulator not available'}), 501
+    try:
+        car_simulator.stop()
+        car_simulator.clear_all()
+        return jsonify({'success': True, 'message': 'Simulation stopped'})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/simulation/pause', methods=['POST'])
+def pause_simulation():
+    """Pause/resume simulation."""
+    if not car_simulator:
+        return jsonify({'error': 'Car simulator not available'}), 501
+    try:
+        data = request.get_json() or {}
+        pause = data.get('pause', True)
+        
+        if pause:
+            car_simulator.pause()
+        else:
+            car_simulator.resume()
+        
+        return jsonify({'success': True, 'paused': pause})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/simulation/cars')
+def get_simulation_cars():
+    """Get current car positions."""
+    if not car_simulator:
+        return jsonify({'cars': [], 'traffic': {}, 'stats': {}})
+    try:
+        cars = car_simulator.get_cars()
+        traffic = car_simulator.get_traffic()
+        stats = car_simulator.get_stats()
+        
+        # Convert traffic keys from OSM node IDs to C++ node IDs
+        # so the frontend can match them with edge keys (which use C++ IDs)
+        if osm_node_to_cpp and traffic:
+            converted_traffic = {}
+            for key, value in traffic.items():
+                parts = key.split('-')
+                if len(parts) == 2:
+                    try:
+                        osm_from = int(parts[0])
+                        osm_to = int(parts[1])
+                        cpp_from = osm_node_to_cpp.get(osm_from)
+                        cpp_to = osm_node_to_cpp.get(osm_to)
+                        if cpp_from is not None and cpp_to is not None:
+                            converted_traffic[f"{cpp_from}-{cpp_to}"] = value
+                    except (ValueError, KeyError):
+                        pass
+            traffic = converted_traffic
+        
+        return jsonify({
+            'cars': cars,
+            'traffic': traffic,
+            'stats': stats
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/simulation/stats')
+def get_simulation_stats():
+    """Get simulation statistics."""
+    if not car_simulator:
+        return jsonify({})
+    try:
+        return jsonify(car_simulator.get_stats())
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/simulation/speed', methods=['POST'])
+def set_simulation_speed():
+    """Set simulation speed multiplier."""
+    if not car_simulator:
+        return jsonify({'error': 'Car simulator not available'}), 501
+    try:
+        data = request.get_json()
+        speed = float(data.get('speed', 10))
+        car_simulator.speed_multiplier = max(0.1, min(50, speed))
+        return jsonify({
+            'success': True,
+            'speed_multiplier': car_simulator.speed_multiplier
+        })
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 

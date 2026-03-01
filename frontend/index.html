@@ -575,6 +575,7 @@
         let simulationInterval = null;
         let trafficData = {};
         let userCarId = null;  // Track user's special car
+        let currentRoutePath = null;  // Store the last computed route path
         
         // Selection mode: 'source', 'dest', or 'done'
         let selectionMode = 'source';
@@ -890,32 +891,33 @@
                 const targetNode = nodes[edge.target];
                 
                 if (sourceNode && targetNode && sourceNode.lat && targetNode.lat) {
-                    // Check traffic data
-                    const edgeKey = `${edge.source}-${edge.target}`;
-                    const trafficLevel = trafficData[edgeKey] || 0;
+                    // Check traffic data in both directions
+                    const edgeKey1 = `${edge.source}-${edge.target}`;
+                    const edgeKey2 = `${edge.target}-${edge.source}`;
+                    const trafficLevel = Math.max(trafficData[edgeKey1] || 0, trafficData[edgeKey2] || 0);
                     
-                    let color, weight, opacity;
-                    if (trafficLevel >= 5) {
-                        color = '#f87171'; // Red - heavy
+                    // Color scheme: default green, turn red only when clearly congested
+                    let color = '#22c55e'; // base green
+                    let weight = 2;
+                    let opacity = 0.6;
+
+                    // 1) Use traffic counts if available
+                    if (trafficLevel >= 3) {
+                        color = '#ef4444';
                         weight = 4;
                         opacity = 0.9;
-                    } else if (trafficLevel >= 3) {
-                        color = '#fbbf24'; // Yellow - medium
-                        weight = 3;
-                        opacity = 0.8;
                     } else {
-                        // Use travel time ratio if no traffic data
-                        const baseTime = edge.distance / 40 || 1;
-                        const trafficRatio = edge.travel_time / baseTime;
-                        if (trafficRatio < 1.3) {
-                            color = '#4ade80'; // Green
-                        } else if (trafficRatio < 2.0) {
-                            color = '#fbbf24'; // Yellow
-                        } else {
-                            color = '#f87171'; // Red
+                        // 2) Fallback: compare current_time to base_time when provided
+                        const baseTime = edge.base_time || edge.travel_time || 1;
+                        const travelTime = edge.travel_time || baseTime;
+                        const trafficRatio = travelTime / baseTime;
+
+                        // Only mark red if we have a meaningful slowdown
+                        if (trafficRatio >= 1.5) {
+                            color = '#ef4444';
+                            weight = 3.5;
+                            opacity = 0.85;
                         }
-                        weight = 2;
-                        opacity = 0.5;
                     }
                     
                     const line = L.polyline(
@@ -956,6 +958,7 @@
                 displayRouteResult(data);
                 
                 if (data.found) {
+                    currentRoutePath = data.path;  // Store for spawn_car
                     drawRoute(data.path);
                     document.getElementById('computeTime').textContent = 
                         data.computation_time_ms.toFixed(1);
@@ -1097,6 +1100,7 @@
             
             selectedSource = null;
             selectedDest = null;
+            currentRoutePath = null;
             
             document.getElementById('sourceNode').value = '';
             document.getElementById('destNode').value = '';
@@ -1174,7 +1178,8 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         source: selectedSource.id,
-                        destination: selectedDest.id
+                        destination: selectedDest.id,
+                        path: currentRoutePath  // Send pre-computed path
                     })
                 });
                 
@@ -1221,8 +1226,8 @@
                     document.getElementById('reroutedCars').textContent = data.stats.rerouting || 0;
                 }
                 
-                // Redraw edges with traffic colors (every 10th update)
-                if (Math.random() < 0.1) {
+                // Redraw edges with traffic colors (every 3rd update for responsiveness)
+                if (Math.random() < 0.33) {
                     drawEdges();
                 }
             } catch (error) {

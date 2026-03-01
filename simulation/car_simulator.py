@@ -171,13 +171,14 @@ class CarSimulator:
         """Set node data for position calculations."""
         self.nodes = nodes
     
-    def spawn_car(self, source: int = None, destination: int = None) -> Optional[Car]:
+    def spawn_car(self, source: int = None, destination: int = None, path: List[int] = None) -> Optional[Car]:
         """
         Spawn a new car.
         
         Args:
             source: Starting node (random if None)
             destination: Destination node (random if None)
+            path: Pre-computed path to follow (if None, computes a new one)
             
         Returns:
             The spawned Car object or None if failed
@@ -196,8 +197,12 @@ class CarSimulator:
             # Pick a different destination
             destination = random.choice([n for n in nodes if n != source])
         
-        # Find path
-        path, total_time = self._find_path(source, destination)
+        # Use provided path or find one
+        if path and len(path) >= 2:
+            total_time = 0
+        else:
+            path, total_time = self._find_path(source, destination)
+        
         if not path or len(path) < 2:
             return None
         
