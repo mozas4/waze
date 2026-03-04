@@ -85,7 +85,11 @@ def initialize_services():
 def index():
     """Serve main page."""
     frontend_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'frontend')
-    return send_from_directory(frontend_dir, 'index.html')
+    response = send_from_directory(frontend_dir, 'index.html')
+    response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+    response.headers['Pragma'] = 'no-cache'
+    response.headers['Expires'] = '0'
+    return response
 
 
 @app.route('/api/health')

@@ -17,6 +17,7 @@ If the C++ module is not compiled, falls back to Python implementation.
 import os
 import sys
 import time
+import threading
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 
@@ -56,6 +57,13 @@ graph_manager = None
 dijkstra = None
 json_storage = None
 car_simulator = None
+
+# =============================================================================
+# CONCURRENCY: Single-writer lock for storage.json
+# Flask runs threaded – concurrent /save or /regenerate requests must
+# not interleave writes to the same file.
+# =============================================================================
+storage_lock = threading.Lock()
 py_graph_manager = None  # Python graph manager for simulation
 py_dijkstra = None  # Python Dijkstra for simulation
 server_start_time = time.time()
@@ -247,7 +255,11 @@ FRONTEND_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'fronten
 @app.route('/')
 def index():
     """Serve main page."""
-    return send_from_directory(FRONTEND_DIR, 'index.html')
+    response = send_from_directory(FRONTEND_DIR, 'index.html')
+    response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+    response.headers['Pragma'] = 'no-cache'
+    response.headers['Expires'] = '0'
+    return response
 
 
 @app.route('/api/health')
@@ -530,9 +542,10 @@ def regenerate_graph():
         # Recreate Dijkstra with new graph
         dijkstra = server.AdaptiveDijkstra(graph_manager, cpp_config.DIJKSTRA_THREAD_POOL_SIZE)
         
-        # Save to storage
-        json_storage.set_string("graph/data", graph_manager.to_json())
-        json_storage.flush()
+        # Save to storage (single-writer lock)
+        with storage_lock:
+            json_storage.set_string("graph/data", graph_manager.to_json())
+            json_storage.flush()
         
         return jsonify({
             'success': True,
@@ -551,8 +564,9 @@ def save_graph():
         return jsonify({'error': 'Graph save requires C++ backend'}), 501
     
     try:
-        json_storage.set_string("graph/data", graph_manager.to_json())
-        json_storage.flush()
+        with storage_lock:
+            json_storage.set_string("graph/data", graph_manager.to_json())
+            json_storage.flush()
         return jsonify({'success': True, 'message': 'Graph saved'})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
@@ -582,7 +596,8 @@ def storage_set():
         key = data.get('key')
         value = data.get('value')
         
-        json_storage.set_string(key, str(value))
+        with storage_lock:
+            json_storage.set_string(key, str(value))
         return jsonify({'success': True, 'key': key})
     except Exception as e:
         return jsonify({'error': str(e)}), 500

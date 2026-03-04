@@ -758,6 +758,7 @@
                 
                 if (edgesData.edges) {
                     edges = edgesData.edges;
+                    trafficData = {}; // Ensure clean traffic state on initial load
                     drawEdges();
                 }
                 
@@ -886,6 +887,10 @@
         function drawEdges() {
             edgesLayer.clearLayers();
             
+            // Count how many edges will be red/yellow for debugging
+            let redCount = 0;
+            let yellowCount = 0;
+            
             edges.forEach(edge => {
                 const sourceNode = nodes[edge.source];
                 const targetNode = nodes[edge.target];
@@ -896,28 +901,24 @@
                     const edgeKey2 = `${edge.target}-${edge.source}`;
                     const trafficLevel = Math.max(trafficData[edgeKey1] || 0, trafficData[edgeKey2] || 0);
                     
-                    // Color scheme: default green, turn red only when clearly congested
+                    // Color based ONLY on actual car counts on the road
+                    // No cars = green, some cars = yellow, many cars = red
                     let color = '#22c55e'; // base green
                     let weight = 2;
                     let opacity = 0.6;
 
-                    // 1) Use traffic counts if available
                     if (trafficLevel >= 3) {
+                        // Heavy traffic - red
                         color = '#ef4444';
                         weight = 4;
                         opacity = 0.9;
-                    } else {
-                        // 2) Fallback: compare current_time to base_time when provided
-                        const baseTime = edge.base_time || edge.travel_time || 1;
-                        const travelTime = edge.travel_time || baseTime;
-                        const trafficRatio = travelTime / baseTime;
-
-                        // Only mark red if we have a meaningful slowdown
-                        if (trafficRatio >= 1.5) {
-                            color = '#ef4444';
-                            weight = 3.5;
-                            opacity = 0.85;
-                        }
+                        redCount++;
+                    } else if (trafficLevel >= 2) {
+                        // Moderate traffic - yellow/orange
+                        color = '#fbbf24';
+                        weight = 3;
+                        opacity = 0.8;
+                        yellowCount++;
                     }
                     
                     const line = L.polyline(
@@ -928,6 +929,12 @@
                     edgesLayer.addLayer(line);
                 }
             });
+            
+            // Debug: log traffic state
+            const trafficKeys = Object.keys(trafficData);
+            if (trafficKeys.length > 0 || redCount > 0 || yellowCount > 0) {
+                console.log(`[drawEdges] trafficData entries: ${trafficKeys.length}, red: ${redCount}, yellow: ${yellowCount}`, trafficData);
+            }
         }
         
         // Find route
@@ -1226,10 +1233,8 @@
                     document.getElementById('reroutedCars').textContent = data.stats.rerouting || 0;
                 }
                 
-                // Redraw edges with traffic colors (every 3rd update for responsiveness)
-                if (Math.random() < 0.33) {
-                    drawEdges();
-                }
+                // Redraw edges with current traffic colors every tick
+                drawEdges();
             } catch (error) {
                 console.error('Error updating simulation:', error);
             }

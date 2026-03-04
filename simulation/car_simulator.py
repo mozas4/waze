@@ -11,6 +11,7 @@ FEATURES:
 import threading
 import time
 import random
+import concurrent.futures
 from typing import Dict, List, Tuple, Optional, Any
 from dataclasses import dataclass, field
 from enum import Enum
@@ -89,6 +90,9 @@ class TrafficManager:
             key = (from_node, to_node)
             if key in self.edge_traffic:
                 self.edge_traffic[key] = max(0, self.edge_traffic[key] - 1)
+                # Clean up zero entries to prevent stale data
+                if self.edge_traffic[key] == 0:
+                    del self.edge_traffic[key]
     
     def get_edge_traffic(self, from_node: int, to_node: int) -> int:
         """Get number of cars on an edge."""
@@ -115,6 +119,18 @@ class TrafficManager:
     def is_congested(self, from_node: int, to_node: int, threshold: int = 3) -> bool:
         """Check if an edge is congested."""
         return self.get_edge_traffic(from_node, to_node) >= threshold
+    
+    def rebuild_from_cars(self, cars: Dict):
+        """
+        Rebuild edge_traffic from actual car positions.
+        This guarantees no stale traffic counts by recomputing from ground truth.
+        """
+        with self.lock:
+            self.edge_traffic.clear()
+            for car in cars.values():
+                if car.status == CarStatus.MOVING and car.path and car.path_index < len(car.path) - 1:
+                    key = (car.path[car.path_index], car.path[car.path_index + 1])
+                    self.edge_traffic[key] = self.edge_traffic.get(key, 0) + 1
 
 
 class CarSimulator:
@@ -229,10 +245,42 @@ class CarSimulator:
         return car
     
     def spawn_multiple_cars(self, count: int) -> List[Car]:
-        """Spawn multiple cars with random routes."""
-        cars = []
+        """
+        Spawn multiple cars with random routes.
+
+        CONCURRENCY: Path-finding for each car is the expensive part.
+        We compute paths in parallel, then spawn cars sequentially
+        (spawn_car mutates shared state under self._lock).
+        """
+        if not self.graph_manager:
+            return []
+
+        nodes = list(self.graph_manager.graph.nodes())
+        if len(nodes) < 2:
+            return []
+
+        # Pick random (source, dest) pairs
+        pairs = []
         for _ in range(count):
-            car = self.spawn_car()
+            src = random.choice(nodes)
+            dst = random.choice([n for n in nodes if n != src])
+            pairs.append((src, dst))
+
+        # Parallel path-finding
+        def _find(pair):
+            return pair, self._find_path(pair[0], pair[1])
+
+        paths = {}
+        with concurrent.futures.ThreadPoolExecutor(
+                max_workers=min(8, count)) as pool:
+            for (src, dst), (path, cost) in pool.map(_find, pairs):
+                if path and len(path) >= 2:
+                    paths[(src, dst)] = path
+
+        # Sequential spawn (needs self._lock inside spawn_car)
+        cars = []
+        for (src, dst), path in paths.items():
+            car = self.spawn_car(source=src, destination=dst, path=path)
             if car:
                 cars.append(car)
         return cars
@@ -292,28 +340,47 @@ class CarSimulator:
             return None, None
     
     def update_cars(self):
-        """Update all car positions."""
+        """
+        Update all car positions.
+        
+        CONCURRENCY: Fan out per-car updates in a thread pool.
+        Each car is independent; shared state (traffic_manager) is
+        already guarded by its own lock.  Only the final cleanup
+        (removing arrived cars) serialises back under self._lock.
+        """
+        # 1. Snapshot active cars under lock (fast)
         with self._lock:
-            # Get snapshot of current cars to avoid modification during iteration
-            current_cars = list(self.cars.items())
-            
-            # Update only moving cars
-            for car_id, car in current_cars:
-                if car_id not in self.cars:  # Car was removed during update
-                    continue
-                if car.status != CarStatus.MOVING:
-                    continue
-                
-                try:
-                    self._update_car(car)
-                except Exception as e:
-                    print(f"Error updating car {car_id}: {e}")
-                    continue
-            
-            # Remove arrived cars after updating (to avoid modifying dict during iteration)
-            arrived_cars = [car_id for car_id, car in self.cars.items() if car.status == CarStatus.ARRIVED]
+            moving_cars = [(cid, car) for cid, car in self.cars.items()
+                           if car.status == CarStatus.MOVING]
+
+        if not moving_cars:
+            # No moving cars - ensure traffic counts are zeroed out
+            self.traffic_manager.rebuild_from_cars({})
+            return
+
+        # 2. Parallel per-car step (I/O-light, GIL-friendly)
+        def _step(item):
+            car_id, car = item
+            try:
+                self._update_car(car)
+            except Exception as e:
+                print(f"Error updating car {car_id}: {e}")
+
+        with concurrent.futures.ThreadPoolExecutor(
+                max_workers=min(8, len(moving_cars))) as pool:
+            list(pool.map(_step, moving_cars))
+
+        # 3. Remove arrived cars under lock (serialised)
+        with self._lock:
+            arrived_cars = [cid for cid, c in self.cars.items()
+                            if c.status == CarStatus.ARRIVED]
             for car_id in arrived_cars:
                 self._remove_car(car_id)
+
+        # 4. Reconcile traffic counts with actual car positions
+        # This guarantees no stale entries by rebuilding from ground truth
+        with self._lock:
+            self.traffic_manager.rebuild_from_cars(self.cars)
     
     def _update_car(self, car: Car):
         """Update a single car's position."""
@@ -344,10 +411,17 @@ class CarSimulator:
         
         # Check if edge exists in graph
         if not self.graph_manager.graph.has_edge(current_node, next_node):
-            # Edge doesn't exist - skip to next node
+            # Edge doesn't exist - remove car from traffic count and skip
+            self.traffic_manager.remove_car_from_edge(current_node, next_node)
             car.path_index += 1
             car.progress = 0.0
             car.current_node = next_node
+            # Add to next edge if available
+            if car.path_index < len(car.path) - 1:
+                new_next = car.path[car.path_index + 1]
+                self.traffic_manager.add_car_to_edge(car.current_node, new_next)
+            else:
+                car.status = CarStatus.ARRIVED
             return
         
         # Get edge data for travel time
@@ -458,6 +532,9 @@ class CarSimulator:
         # NOT from next_node, because we need a complete path from current position
         current_node = car.path[car.path_index]
         
+        # Remember the old next node so we can fix traffic counts
+        old_next_node = car.path[car.path_index + 1] if car.path_index + 1 < len(car.path) else None
+        
         car.status = CarStatus.REROUTING
         new_path, _ = self._find_path_avoiding_congestion(
             current_node, 
@@ -469,6 +546,14 @@ class CarSimulator:
             # new_path starts from current_node and goes to destination
             # Verify the path starts from our current position
             if new_path[0] == current_node:
+                new_next_node = new_path[1]
+                
+                # Fix traffic counts: remove from old edge, add to new edge
+                # (only if the next node actually changed)
+                if old_next_node is not None and old_next_node != new_next_node:
+                    self.traffic_manager.remove_car_from_edge(current_node, old_next_node)
+                    self.traffic_manager.add_car_to_edge(current_node, new_next_node)
+                
                 # Replace the entire remaining path with new path
                 old_path_before = car.path[:car.path_index]
                 car.path = old_path_before + new_path

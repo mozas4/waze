@@ -11,6 +11,7 @@ This is the CORE CONCURRENCY component for graph access.
 """
 
 import threading
+import concurrent.futures
 from typing import Optional, List, Tuple, Dict, Any
 import networkx as nx
 import sys
@@ -193,21 +194,28 @@ class GraphManager:
         updates: List[Tuple[int, int, float]]
     ) -> List[float]:
         """
-        Batch update multiple edges.
+        Batch update multiple edges **in parallel**.
         
-        CONCURRENCY: Each edge is updated with its own lock.
-        Updates to different edges happen in parallel-safe manner.
+        CONCURRENCY: Each edge has its own lock, so updates to
+        different edges truly run concurrently in a thread pool.
+        Only updates that touch the *same* edge serialise.
         
         Args:
             updates: List of (from_node, to_node, measured_speed) tuples
         
         Returns:
-            List of new travel times
+            List of new travel times (order preserved)
         """
-        results = []
-        for from_node, to_node, speed in updates:
-            new_time = self.update_edge_travel_time(from_node, to_node, speed)
-            results.append(new_time)
+        if not updates:
+            return []
+
+        def _do_update(item):
+            from_node, to_node, speed = item
+            return self.update_edge_travel_time(from_node, to_node, speed)
+
+        with concurrent.futures.ThreadPoolExecutor(
+                max_workers=min(8, len(updates))) as pool:
+            results = list(pool.map(_do_update, updates))
         return results
     
     def reset_edge_travel_time(self, from_node: int, to_node: int):
