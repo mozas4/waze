@@ -41,6 +41,7 @@ except ImportError as e:
 # Import simulation components
 from simulation.car_simulator import CarSimulator
 from server.adaptive_dijkstra import AdaptiveDijkstra as PyAdaptiveDijkstra
+from server.traffic_service import TrafficService
 if USE_CPP_BACKEND:
     pass  # Already imported PyGraphManager not needed
 else:
@@ -203,9 +204,11 @@ def initialize_services():
     print("=" * 50 + "\n")
 
 
+traffic_service = None  # module-level so it can be accessed if needed
+
 def _init_car_simulator():
     """Initialize car simulator with a Python-side graph for simulation."""
-    global car_simulator, py_graph_manager, py_dijkstra
+    global car_simulator, py_graph_manager, py_dijkstra, traffic_service
     
     try:
         if HAS_RAMAT_GAN:
@@ -217,7 +220,13 @@ def _init_car_simulator():
         py_graph_manager = _PyGM(graph=nx_graph)
         py_dijkstra = PyAdaptiveDijkstra(py_graph_manager.graph)
         
-        car_simulator = CarSimulator(graph_manager=py_graph_manager, dijkstra=py_dijkstra)
+        # Create and start traffic service (background consumer thread)
+        traffic_service = TrafficService(graph_manager=py_graph_manager)
+        traffic_service.start()
+        print("  ✓ Traffic service started (background consumer)")
+        
+        car_simulator = CarSimulator(graph_manager=py_graph_manager, dijkstra=py_dijkstra,
+                                     traffic_service=traffic_service)
         
         # Set nodes for position calculations
         nodes_dict = {}

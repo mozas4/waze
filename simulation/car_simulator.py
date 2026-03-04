@@ -144,16 +144,19 @@ class CarSimulator:
     - Support dynamic rerouting
     """
     
-    def __init__(self, graph_manager=None, dijkstra=None):
+    def __init__(self, graph_manager=None, dijkstra=None, traffic_service=None):
         """
         Initialize the car simulator.
         
         Args:
             graph_manager: GraphManager instance for graph access
             dijkstra: AdaptiveDijkstra instance for pathfinding
+            traffic_service: Optional TrafficService for queue-based updates;
+                             if None, updates go straight to GraphManager
         """
         self.graph_manager = graph_manager
         self.dijkstra = dijkstra
+        self.traffic_service = traffic_service
         self.cars: Dict[int, Car] = {}
         self.traffic_manager = TrafficManager()
         self.running = False
@@ -381,7 +384,76 @@ class CarSimulator:
         # This guarantees no stale entries by rebuilding from ground truth
         with self._lock:
             self.traffic_manager.rebuild_from_cars(self.cars)
+
+        # 5. Push car-count-based speed reports to GraphManager
+        #    so edges with more cars get higher travel times.
+        #    For each edge with cars we derive:
+        #        effective_speed = base_speed_limit / traffic_multiplier
+        #    and send that as a measured speed observation.
+        self._push_traffic_to_graph()
     
+    def _push_traffic_to_graph(self):
+        """
+        Translate car counts per edge into speed observations and
+        push them into GraphManager.batch_update_edge_travel_times().
+
+        LOGIC:
+          - Each edge has a base_speed_limit (km/h) stored in graph data.
+          - TrafficManager.get_traffic_multiplier() returns a multiplier
+            based on how many cars are currently on the edge
+            (1× for 0-1 cars, up to 2× for 6+ cars).
+          - effective_speed = base_speed_limit / multiplier
+          - That lower speed is sent as a traffic report, which raises
+            the edge's current_travel_time via an EMA update inside
+            GraphManager.update_edge_travel_time().
+
+        This runs once per simulation tick (after rebuild_from_cars),
+        so the graph always reflects the latest congestion.
+        """
+        if not self.graph_manager:
+            return
+
+        # Collect edges that currently have cars on them
+        with self.traffic_manager.lock:
+            occupied_edges = dict(self.traffic_manager.edge_traffic)
+
+        if not occupied_edges:
+            return
+
+        updates = []  # list of (from_node, to_node, effective_speed)
+
+        for (u, v), car_count in occupied_edges.items():
+            if car_count <= 0:
+                continue
+
+            # Read base speed limit from the edge data
+            try:
+                edge_dict = self.graph_manager.graph.get_edge_data(u, v)
+                if edge_dict is None:
+                    continue
+                # MultiDiGraph: edge_dict is {key: {data}}
+                first_key = next(iter(edge_dict))
+                base_speed = edge_dict[first_key].get('base_speed_limit', 50.0)
+            except (StopIteration, KeyError):
+                base_speed = 50.0  # sensible default km/h
+
+            multiplier = self.traffic_manager.get_traffic_multiplier(u, v)
+            effective_speed = base_speed / multiplier
+            updates.append((u, v, effective_speed))
+
+        if not updates:
+            return
+
+        try:
+            if self.traffic_service:
+                # Use queue-based path (non-blocking for producers)
+                self.traffic_service.report_traffic_batch(updates)
+            else:
+                # Direct update path
+                self.graph_manager.batch_update_edge_travel_times(updates)
+        except Exception as e:
+            print(f"[CarSimulator] traffic→graph update error: {e}")
+
     def _update_car(self, car: Car):
         """Update a single car's position."""
         if not car.path or car.path_index >= len(car.path) - 1:

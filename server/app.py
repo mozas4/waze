@@ -20,6 +20,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import SERVER_HOST, SERVER_PORT, DEBUG_MODE
 from graph.graph_manager import GraphManager
 from server.adaptive_dijkstra import AdaptiveDijkstra
+from server.traffic_service import TrafficService
 from simulation.car_simulator import CarSimulator
 
 # Global services
@@ -32,12 +33,13 @@ CORS(app)
 graph_manager = None
 dijkstra = None
 car_simulator = None
+traffic_service = None
 server_start_time = time.time()
 
 
 def initialize_services():
     """Initialize all services including routing and simulation."""
-    global graph_manager, dijkstra, car_simulator
+    global graph_manager, dijkstra, car_simulator, traffic_service
     
     print("\n[WAZE] Initializing services...")
     
@@ -60,8 +62,14 @@ def initialize_services():
     dijkstra = AdaptiveDijkstra(graph_manager.graph)
     print("  ✓ Adaptive Dijkstra solver ready")
     
-    # Create car simulator
-    car_simulator = CarSimulator(graph_manager=graph_manager, dijkstra=dijkstra)
+    # Create traffic service (background consumer thread)
+    traffic_service = TrafficService(graph_manager=graph_manager)
+    traffic_service.start()
+    print("  ✓ Traffic service started (background consumer)")
+
+    # Create car simulator (wired to traffic service)
+    car_simulator = CarSimulator(graph_manager=graph_manager, dijkstra=dijkstra,
+                                 traffic_service=traffic_service)
     
     # Set nodes for position calculations
     nodes_dict = {}
