@@ -1,88 +1,40 @@
-# 🚗 Waze Prototype - Week 1
+# 🚗 Waze Prototype – Adaptive Parallel Routing & Simulation
 
-## Course: Parallel & Concurrent Programming
-## Week 1: Core Infrastructure & Graph System
+Navigation prototype demonstrating adaptive parallel Dijkstra routing, concurrent car simulation, and a thread-safe traffic graph, with an optional C++ (pybind11) backend.
 
----
+## Features
+- Adaptive Concurrent Dijkstra: workload-aware switch between sequential and thread-pooled neighbor relaxation; threshold currently set to 5 neighbors.
+- Thread-safe graph manager: per-edge locks, EMA travel-time updates, batch parallel updates.
+- Car simulation: parallel path computation and per-car step updates; traffic-aware rerouting support.
+- Traffic ingestion: producer–consumer queue to apply traffic reports without blocking.
+- Real map option: cached OpenStreetMap Ramat Gan graph loader.
 
-## 📋 Project Overview
-
-This is the first week of our Waze navigation system prototype. We're starting with the core infrastructure:
-
-- **Random road network** generation using NetworkX
-- **Thread-safe graph manager** with per-edge locks
-- **Basic concurrency patterns**
-
-## ⚡ Week 1 Concurrency Features
-
-| Component | Concurrency Pattern | Description |
-|-----------|---------------------|-------------|
-| **Graph Manager** | Per-edge `Lock` | Fine-grained locking for thread-safe updates |
-| **Graph Manager** | `RLock` | Structure lock for read operations |
-
-## 🚀 Quick Start
-
-### 1. Install Dependencies
-
+## Quick Start
+1) Activate venv and install deps:
 ```bash
 pip install -r requirements.txt
 ```
-
-### 2. Run the Demo
-
+2) (Optional) Warm cache for Ramat Gan graph:
 ```bash
-python main.py
+python - <<"PY"
+from graph.ramat_gan_graph import load_ramat_gan_graph
+load_ramat_gan_graph(use_cache=True)
+PY
 ```
+3) Run the server or CLI:
+- CLI demo: `python main.py`
+- Flask server (Python path): `python run_server.py`
 
-## 📁 Project Structure
+## Key Config (config.py)
+- ROUTING_WORKERS=4
+- SIMULATION_WORKERS=10
+- THRESHOLD=5 (neighbors)
+- EMA_ALPHA, queue sizes, etc.
 
-```
-waze/
-├── main.py              # Entry point - Week 1 demo
-├── config.py            # Configuration constants
-├── requirements.txt     # Dependencies
-├── graph/
-│   ├── random_graph.py  # ✅ Random graph generator
-│   └── graph_manager.py # ✅ Thread-safe graph manager
-├── server/              # (Coming in Week 2)
-├── simulation/          # (Coming in Week 2)
-├── database/            # (Coming in Week 2)
-└── ml/                  # (Coming in Week 3)
-```
+## Benchmarks (routing-only, cached Ramat Gan, 100 routes)
+- Serial (threshold=1e9, workers=1): total ~3.89 s; median ~30 ms.
+- Parallel (threshold=5, workers=4): total ~2.93 s; median ~23 ms.
+- Threshold <=3 causes heavy overhead; keep threshold in 5–10 on this graph.
 
-## 🎯 Week 1 Deliverables
-
-### ✅ Completed
-- [x] Random graph generation (Watts-Strogatz model)
-- [x] Thread-safe graph manager
-- [x] Per-edge fine-grained locks
-- [x] Concurrent read/write operations demo
-
-### 🔜 Coming Next (Week 2)
-- [ ] Routing service with Dijkstra
-- [ ] Traffic service with EMA updates
-- [ ] Flask server with API endpoints
-
-## 🔧 Technical Details
-
-### Graph Generation
-We use the **Watts-Strogatz model** to generate realistic road networks:
-- Creates small-world topology (realistic street connectivity)
-- Adds lat/lon coordinates to each node
-- Calculates distance and travel time for each edge
-
-### Thread Safety
-The `GraphManager` uses **fine-grained locking**:
-- **Per-edge locks**: Each edge has its own `Lock` for updates
-- **Structure lock**: `RLock` protects graph structure during reads
-- **No global lock**: Multiple edges can be updated simultaneously
-
-## 📚 Concurrency Concepts (Week 1)
-
-1. **Fine-grained locking** - Locks at edge level, not graph level
-2. **Critical section protection** - Safe concurrent access
-3. **Reader-writer pattern** - RLock for structure, Lock for edges
-
----
-
-*Week 1 of 4 - More features coming soon!*
+## Repo
+https://github.com/mozas4/waze
