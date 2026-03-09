@@ -21,9 +21,8 @@ from graph.ramat_gan_graph import load_ramat_gan_graph
 load_ramat_gan_graph(use_cache=True)
 PY
 ```
-3) Run the server or CLI:
-- CLI demo: `python main.py`
-- Flask server (Python path): `python run_server.py`
+3) Run the server
+- Flask server (Python path): `python .\main.py`
 
 ## Key Config (config.py)
 - ROUTING_WORKERS=4
